@@ -3,19 +3,21 @@
 import { Eye, EyeOff, Loader2, Plus, Search, Star } from 'lucide-react';
 import { useCallback, useEffect, useState } from 'react';
 import { SectionTabs } from '@/features/admin/section-tabs';
+import { DealsReview } from '@/features/admin/deals-review';
 import { SettingsEditor, Toggle } from '@/features/admin/settings-editor';
 import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/format';
 
 export default function AdminCurationPage() {
-  const [active, setActive] = useState('businesses');
+  const [active, setActive] = useState('deals');
   return (
     <div>
       <SectionTabs
-        items={[['businesses', 'Businesses'], ['appliances', 'Appliance catalogue'], ['pricing', 'Reference prices']]}
+        items={[['deals', 'Deals review'], ['businesses', 'Businesses'], ['appliances', 'Appliance catalogue'], ['pricing', 'Reference prices']]}
         active={active}
         onChange={setActive}
       />
+      {active === 'deals' && <DealsReview />}
       {active === 'businesses' && <Businesses />}
       {active === 'appliances' && <Appliances />}
       {active === 'pricing' && (
@@ -140,7 +142,7 @@ interface Appliance {
   sortOrder: number;
 }
 
-const CATEGORIES = ['LIGHTING', 'COOLING', 'REFRIGERATION', 'ENTERTAINMENT', 'OFFICE', 'KITCHEN', 'LAUNDRY', 'WATER', 'SECURITY', 'OTHER'];
+const CATEGORIES = ['LIGHTING', 'COOLING', 'REFRIGERATION', 'ENTERTAINMENT', 'OFFICE', 'KITCHEN', 'LAUNDRY', 'WATER', 'SECURITY', 'NETWORKING', 'MEDICAL', 'COMMERCIAL', 'OTHER'];
 const BLANK = { id: '', name: '', category: 'OTHER', defaultWatts: 100, surgeFactor: 1, typicalHoursPerDay: 4, typicalNightFraction: 0.5 };
 
 function Appliances() {

@@ -1,10 +1,10 @@
 'use client';
 
 import type { CatalogAppliance } from '@solaris/solar-engine';
-import { Moon, Plus, Search, Trash2 } from 'lucide-react';
+import { BatteryCharging, Moon, Plus, Search, Sun, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn, formatNumber } from '@/lib/format';
-import { CATEGORY_LABELS, isRowValid, newKey, rowFromCatalog, type ApplianceRow } from './model';
+import { CATEGORY_LABELS, isRowValid, newKey, rowDailyKwh, rowFromCatalog, type ApplianceRow } from './model';
 
 interface Props {
   rows: ApplianceRow[];
@@ -37,7 +37,7 @@ export function ApplianceEditor({ rows, catalog, onChange }: Props) {
   const addCustom = () =>
     onChange([...rows, { key: newKey(), name: '', quantity: 1, watts: 100, hoursPerDay: 4, simultaneousUse: true }]);
 
-  const totalKwh = rows.filter(isRowValid).reduce((s, r) => s + (r.watts * r.quantity * r.hoursPerDay) / 1000, 0);
+  const totalKwh = rows.filter(isRowValid).reduce((s, r) => s + rowDailyKwh(r), 0);
 
   return (
     <div>
@@ -98,12 +98,13 @@ export function ApplianceEditor({ rows, catalog, onChange }: Props) {
       </div>
 
       {/* Rows */}
-      <div className="mt-6 hidden grid-cols-[minmax(0,1fr)_64px_84px_72px_72px_64px_36px] gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-400 md:grid">
+      <div className="mt-6 hidden grid-cols-[minmax(0,1fr)_52px_68px_60px_60px_38px_48px_32px] gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-400 md:grid">
         <span>Appliance</span>
         <span>Qty</span>
         <span>Watts</span>
         <span>Hrs/day</span>
         <span className="flex items-center gap-1"><Moon className="h-3 w-3" /> Night</span>
+        <span title="On battery backup?" className="flex justify-center"><BatteryCharging className="h-3.5 w-3.5" /></span>
         <span className="text-right">kWh</span>
         <span />
       </div>
@@ -111,12 +112,13 @@ export function ApplianceEditor({ rows, catalog, onChange }: Props) {
       <ul className="mt-2 space-y-2">
         {rows.map((r) => {
           const valid = isRowValid(r);
-          const kwh = (r.watts * r.quantity * r.hoursPerDay) / 1000;
+          const kwh = rowDailyKwh(r);
+          const onBattery = r.backedUp !== false;
           return (
             <li
               key={r.key}
               className={cn(
-                'grid grid-cols-[repeat(6,minmax(0,1fr))] gap-2 rounded-2xl border bg-ink-900/50 p-3 md:grid-cols-[minmax(0,1fr)_64px_84px_72px_72px_64px_36px] md:items-center md:border-transparent md:bg-transparent md:p-1',
+                'grid grid-cols-[repeat(6,minmax(0,1fr))] gap-2 rounded-2xl border bg-ink-900/50 p-3 md:grid-cols-[minmax(0,1fr)_52px_68px_60px_60px_38px_48px_32px] md:items-center md:border-transparent md:bg-transparent md:p-1',
                 valid ? 'border-white/[0.06]' : 'border-red-400/40',
               )}
             >
@@ -134,6 +136,19 @@ export function ApplianceEditor({ rows, catalog, onChange }: Props) {
               <NumberCell label="Watts" value={r.watts} min={1} step={5} onChange={(v) => update(r.key, { watts: v })} />
               <NumberCell label="Hrs/day" value={r.hoursPerDay} min={0.1} max={24} step={0.5} onChange={(v) => update(r.key, { hoursPerDay: v, ...(r.nightHoursPerDay !== undefined && r.nightHoursPerDay > v ? { nightHoursPerDay: v } : {}) })} />
               <NumberCell label="Night hrs" value={r.nightHoursPerDay ?? ''} min={0} max={r.hoursPerDay} step={0.5} onChange={(v) => update(r.key, { nightHoursPerDay: v })} />
+              <button
+                type="button"
+                onClick={() => update(r.key, { backedUp: !onBattery })}
+                aria-pressed={onBattery}
+                title={onBattery ? 'On battery backup — click to run it on sun and grid only' : 'Sun and grid only — click to put it on battery backup'}
+                className={cn(
+                  'col-span-2 inline-flex h-10 items-center justify-center gap-1.5 self-end rounded-xl border text-xs font-semibold transition md:col-span-1 md:self-auto',
+                  onBattery ? 'border-sun-400/30 bg-sun-400/10 text-sun-200' : 'border-white/10 bg-white/[0.03] text-ink-400 hover:text-white',
+                )}
+              >
+                {onBattery ? <BatteryCharging className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+                <span className="md:hidden">{onBattery ? 'On battery' : 'Sun / grid only'}</span>
+              </button>
               <div className="col-span-2 flex items-center justify-end text-sm font-semibold text-white md:col-span-1 md:order-none">
                 <span className="mr-1 text-xs font-normal text-ink-400 md:hidden">Daily</span>
                 {formatNumber(kwh, 2)}
@@ -162,7 +177,7 @@ function NumberCell({ label, value, min, max, step, onChange }: { label: string;
       <input
         type="number"
         inputMode="decimal"
-        className="field px-2.5 text-center"
+        className="field px-1.5 text-center"
         value={value}
         min={min}
         max={max}

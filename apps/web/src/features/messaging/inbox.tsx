@@ -1,6 +1,6 @@
 'use client';
 
-import { ArrowLeft, BatteryFull, ChevronRight, Cpu, FilePlus2, FileText, Inbox as InboxIcon, Loader2, MessageSquare, Package, Receipt, Send, SunMedium, Wrench } from 'lucide-react';
+import { ArrowLeft, BatteryFull, ChevronRight, Cpu, FilePlus2, FileText, Inbox as InboxIcon, Loader2, MessageSquare, Package, Receipt, Send, SunMedium, Tag, Wallet, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -27,8 +27,8 @@ interface Thread {
   side: 'customer' | 'business';
   organization: { id: string; name: string; slug: string; logoUrl: string | null; isPlatformOwned: boolean; verification: string };
   customer: { firstName: string; lastName: string };
-  context: Record<string, unknown> & { type: 'PRODUCT' | 'SERVICE' | 'DESIGN' } | null;
-  messages: Array<{ id: string; body: string; fromBusiness: boolean; kind: 'TEXT' | 'QUOTATION' | 'ORDER' | 'SYSTEM'; refId: string | null; createdAt: string; senderName: string; mine: boolean }>;
+  context: Record<string, unknown> & { type: 'PRODUCT' | 'SERVICE' | 'DESIGN' | 'DEAL' } | null;
+  messages: Array<{ id: string; body: string; fromBusiness: boolean; kind: 'TEXT' | 'QUOTATION' | 'ORDER' | 'PLAN' | 'SYSTEM'; refId: string | null; createdAt: string; senderName: string; mine: boolean }>;
 }
 
 const POLL_MS = 6000;
@@ -234,6 +234,7 @@ function ThreadView({ id, onBack, onActivity }: { id: string; onBack: () => void
         <QuoteBuilder
           organizationId={thread.organization.id}
           conversationId={thread.id}
+          initial={bundlePrefill(thread.context)}
           onClose={() => setQuoting(false)}
           onSaved={(quoteId) => {
             setQuoting(false);
@@ -254,20 +255,21 @@ function ThreadView({ id, onBack, onActivity }: { id: string; onBack: () => void
               </p>
             );
           }
-          if ((m.kind === 'QUOTATION' || m.kind === 'ORDER') && m.refId) {
+          if ((m.kind === 'QUOTATION' || m.kind === 'ORDER' || m.kind === 'PLAN') && m.refId) {
             const isQuote = m.kind === 'QUOTATION';
+            const isPlan = m.kind === 'PLAN';
             return (
               <div key={m.id} className={cn('flex flex-col', m.mine ? 'items-end' : 'items-start')}>
                 {showName && <span className="mb-1 px-1 text-[11px] text-ink-400">{m.mine ? 'You' : m.senderName}</span>}
                 <Link
-                  href={isQuote ? `/quotes/${m.refId}` : `/orders/${m.refId}`}
+                  href={isQuote ? `/quotes/${m.refId}` : isPlan ? `/plans/${m.refId}` : `/orders/${m.refId}`}
                   className="group flex w-full max-w-sm items-center gap-3 rounded-2xl border border-sun-400/30 bg-gradient-to-br from-sun-400/[0.12] to-volt-500/[0.06] p-4 transition hover:border-sun-400/60"
                 >
                   <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sun-400 text-ink-950">
-                    {isQuote ? <FileText className="h-5 w-5" /> : <Receipt className="h-5 w-5" />}
+                    {isQuote ? <FileText className="h-5 w-5" /> : isPlan ? <Wallet className="h-5 w-5" /> : <Receipt className="h-5 w-5" />}
                   </span>
                   <span className="min-w-0 flex-1">
-                    <span className="block text-[11px] font-bold uppercase tracking-wider text-sun-300">{isQuote ? 'Quotation' : 'Order update'}</span>
+                    <span className="block text-[11px] font-bold uppercase tracking-wider text-sun-300">{isQuote ? 'Quotation' : isPlan ? 'Payment plan' : 'Order update'}</span>
                     <span className="block text-sm font-semibold text-white">{m.body}</span>
                   </span>
                   <ChevronRight className="h-4 w-4 shrink-0 text-ink-400 transition group-hover:translate-x-0.5" />
@@ -316,7 +318,46 @@ function ThreadView({ id, onBack, onActivity }: { id: string; onBack: () => void
   );
 }
 
+/** A bundle deal pre-fills the quote: items at list price, discount down to the advertised package price. */
+function bundlePrefill(c: Thread['context']) {
+  if (!c || c.type !== 'DEAL' || c.dealType !== 'BUNDLE') return undefined;
+  const items = (c.items as Array<{ productId: string | null; serviceId: string | null; quantity: number; snapshot: { name: string; price: number | null } }>) ?? [];
+  const terms = c.terms as { bundlePrice: number; includesInstallation?: boolean; includesDelivery?: boolean };
+  const lineItems = items.map((i) => ({
+    kind: (i.productId ? 'PRODUCT' : 'SERVICE') as 'PRODUCT' | 'SERVICE' | 'CUSTOM',
+    productId: i.productId,
+    serviceId: i.serviceId,
+    description: i.snapshot.name,
+    quantity: i.quantity,
+    unitPrice: i.snapshot.price ?? 0,
+    lineTotal: (i.snapshot.price ?? 0) * i.quantity,
+    snapshot: null,
+  }));
+  const list = lineItems.reduce((s, l) => s + l.lineTotal, 0);
+  const diff = terms.bundlePrice - list;
+  // Package dearer than its items (installation/delivery included) → add the difference as a line;
+  // cheaper → apply it as a discount. Either way the quote totals the advertised package price.
+  if (diff > 0) {
+    const extras = [terms.includesInstallation && 'Installation', terms.includesDelivery && 'delivery'].filter(Boolean).join(' & ') || 'Package services';
+    lineItems.push({ kind: 'CUSTOM' as const, productId: null, serviceId: null, description: `${extras} (package)`, quantity: 1, unitPrice: diff, lineTotal: diff, snapshot: null });
+  }
+  return { lineItems, discount: Math.max(0, -diff), vatRate: 0, notes: null, title: String(c.title) };
+}
+
 function ContextCard({ context: c }: { context: NonNullable<Thread['context']> }) {
+  if (c.type === 'DEAL') {
+    const h = c.highlights as { headline?: string; sub?: string } | null;
+    return (
+      <Link href={`/deals/${String(c.id)}`} className="mx-4 mt-3 flex items-center gap-3 rounded-2xl border border-sun-400/25 bg-sun-400/[0.06] p-3 hover:bg-sun-400/[0.1]">
+        <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-sun-400 text-ink-950"><Tag className="h-5 w-5" /></span>
+        <span className="min-w-0">
+          <span className="block truncate text-sm font-semibold text-white">{String(c.title)}</span>
+          <span className="block truncate text-xs text-sun-200">{h?.headline}{h?.sub ? ` · ${h.sub}` : ''}</span>
+        </span>
+      </Link>
+    );
+  }
+
   if (c.type === 'PRODUCT') {
     const images = c.images as string[];
     return (

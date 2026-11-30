@@ -17,7 +17,7 @@ export function selectBankVoltage(inverterKva: number, nominalKwh: number): 12 |
  * Stage B — battery sizing.
  *
  *   storage energy per day  = grid available ? backup energy
- *                                            : max(night-time energy, backup energy)
+ *                                            : max(backed-up night-time energy, backup energy)
  *   usable kWh              = storage energy × autonomy days
  *   nominal kWh             = usable kWh / (DoD × η_inverter × η_battery,discharge)
  *
@@ -33,7 +33,7 @@ export function sizeBattery(
 ): BatteryRecommendation {
   const dailyStorageKwh = gridAvailable
     ? energy.backupKwh
-    : Math.max(energy.nighttimeKwh, energy.backupKwh);
+    : Math.max(energy.backedUpNighttimeKwh, energy.backupKwh);
   const requiredUsableKwh = dailyStorageKwh * Math.max(autonomyDays, 0);
 
   const dischargeEfficiency = Math.sqrt(a.batteryRoundTripEfficiency);

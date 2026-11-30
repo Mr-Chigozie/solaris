@@ -1,7 +1,7 @@
 'use client';
 
-import type { DesignWarning, SizingResult } from '@solaris/solar-engine';
-import { AlertTriangle, BatteryFull, ChevronDown, Cpu, Info, Moon, Sun, SunMedium, Zap } from 'lucide-react';
+import type { DesignWarning, SavingsSuggestion, SizingResult } from '@solaris/solar-engine';
+import { AlertTriangle, BatteryFull, ChevronDown, Cpu, Info, Moon, PiggyBank, Sun, SunMedium, Zap } from 'lucide-react';
 import { useState } from 'react';
 import { RingGauge } from '@/components/ui/ring-gauge';
 import { SegmentedBar, SplitBar } from '@/components/ui/segmented-bar';
@@ -9,8 +9,11 @@ import { cn, formatNaira, formatNairaCompact, formatNumber } from '@/lib/format'
 
 const CHEMISTRY_LABEL = { LIFEPO4: 'LiFePO4 lithium', LEAD_ACID_AGM: 'AGM / gel', LEAD_ACID_TUBULAR: 'Tubular lead-acid' } as const;
 
-export function DesignResults({ result, busy = false }: { result: SizingResult; busy?: boolean }) {
+export function DesignResults({ result, busy = false, onApplySaving }: { result: SizingResult; busy?: boolean; onApplySaving?: (s: SavingsSuggestion) => void }) {
   const { energy, inverter, battery, solar, cost, chargeController } = result;
+  // Designs saved by engine 0.1 have no savings.
+  const savings = result.savings ?? [];
+  const batteryShare = cost.total > 0 ? (cost.lineItems.find((i) => i.code === 'BATTERY_BANK')?.amount ?? 0) / cost.total : 0;
   const inverterLoad = inverter.recommendedKva > 0 ? inverter.requiredKva / inverter.recommendedKva : 0;
   const storageCoverage = battery.configuration ? battery.requiredNominalKwh / battery.configuration.installedNominalKwh : 0;
 
@@ -146,12 +149,49 @@ export function DesignResults({ result, busy = false }: { result: SizingResult; 
                   {i.label}
                   {i.quantity > 1 && <span className="text-ink-400"> × {i.quantity}</span>}
                 </td>
+                <td className="w-12 py-2.5 pr-3 text-right text-xs text-ink-400">{cost.total > 0 ? `${Math.round((i.amount / cost.total) * 100)}%` : ''}</td>
                 <td className="py-2.5 text-right font-medium text-white">{formatNaira(i.amount)}</td>
               </tr>
             ))}
           </tbody>
         </table>
+        {batteryShare >= 0.45 && (
+          <p className="mt-4 rounded-xl bg-white/[0.04] p-3 text-xs leading-relaxed text-ink-300">
+            Batteries are {Math.round(batteryShare * 100)}% of this estimate. Storage is set by what must run at night and during outages. Cutting backup hours or taking heavy loads off the battery is the quickest way to lower the price.
+          </p>
+        )}
       </div>
+
+      {savings.length > 0 && (
+        <div className="card p-5 sm:p-6">
+          <div className="flex items-center gap-2">
+            <PiggyBank className="h-5 w-5 text-volt-400" />
+            <h3 className="text-base font-bold text-white">Ways to bring the cost down</h3>
+          </div>
+          <p className="mt-1 text-xs text-ink-400">Each option is fully recalculated. Pick one and see the new design.</p>
+          <ul className="mt-4 space-y-3">
+            {savings.map((s) => (
+              <li key={s.code} className="rounded-2xl border border-white/[0.06] bg-ink-900/50 p-4">
+                <div className="flex flex-wrap items-start justify-between gap-2">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-bold text-white">{s.title}</div>
+                    <p className="mt-1 text-xs leading-relaxed text-ink-400">{s.detail}</p>
+                  </div>
+                  <div className="text-right">
+                    <div className="text-sm font-extrabold text-volt-300">Save {formatNairaCompact(s.saving)}</div>
+                    <div className="text-xs text-ink-400">New total {formatNairaCompact(s.newTotal)}</div>
+                  </div>
+                </div>
+                {onApplySaving && (
+                  <button type="button" onClick={() => onApplySaving(s)} className="btn btn-secondary mt-3 px-3 py-1.5 text-xs">
+                    Apply this change
+                  </button>
+                )}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {/* Breakdown */}
       <div className="card p-5 sm:p-6">
@@ -160,7 +200,10 @@ export function DesignResults({ result, busy = false }: { result: SizingResult; 
           {energy.items.slice(0, 8).map((i) => (
             <li key={i.name}>
               <div className="flex justify-between text-xs">
-                <span className="text-ink-300">{i.quantity > 1 ? `${i.quantity} × ` : ''}{i.name}</span>
+                <span className="text-ink-300">
+                  {i.quantity > 1 ? `${i.quantity} × ` : ''}{i.name}
+                  {i.backedUp === false && <span className="ml-1.5 rounded-full bg-white/[0.06] px-1.5 py-0.5 text-[10px] text-ink-400">sun / grid only</span>}
+                </span>
                 <span className="font-semibold text-white">{formatNumber(i.dailyWh / 1000, 2)} kWh · {Math.round(i.shareOfTotal * 100)}%</span>
               </div>
               <div className="mt-1.5 h-1.5 overflow-hidden rounded-full bg-white/[0.06]">

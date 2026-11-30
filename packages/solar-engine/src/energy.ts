@@ -6,7 +6,7 @@ export interface NormalisedLoad extends Required<Omit<ApplianceLoad, 'catalogId'
   catalogId?: string;
 }
 
-/** Fill defaults (night hours, simultaneity, surge) from the catalogue and assumptions. */
+/** Fill defaults (night hours, simultaneity, surge, duty cycle) from the catalogue and assumptions. */
 export function normaliseLoads(loads: ApplianceLoad[], defaultNightFraction: number): NormalisedLoad[] {
   return loads
     .filter((l) => l.quantity > 0 && l.watts > 0 && l.hoursPerDay > 0)
@@ -20,6 +20,8 @@ export function normaliseLoads(loads: ApplianceLoad[], defaultNightFraction: num
         nightHoursPerDay: clamp(night, 0, hours),
         simultaneousUse: l.simultaneousUse ?? true,
         surgeFactor: Math.max(1, l.surgeFactor ?? catalog?.surgeFactor ?? 1),
+        dutyCycle: clamp(l.dutyCycle ?? catalog?.dutyCycle ?? 1, 0.05, 1),
+        backedUp: l.backedUp ?? true,
       };
     });
 }
@@ -27,15 +29,21 @@ export function normaliseLoads(loads: ApplianceLoad[], defaultNightFraction: num
 /**
  * Stage A — energy analysis.
  *
- *   E_daily = Σ (W_i × Q_i × H_i) / 1000      [kWh]
+ *   E_daily = Σ (W_i × Q_i × H_i × D_i) / 1000      [kWh]
+ *
+ * where D_i is the duty cycle: the share of "on" hours a thermostat-controlled
+ * appliance (AC, chiller, water heater) actually runs its compressor/element.
  *
  * Also separates daytime from night-time energy (night energy must come from the
- * battery or grid), the energy needed to ride through `backupHours`, and the
- * simultaneous peak and starting-surge demand used for inverter sizing.
+ * battery or grid), the energy the battery must deliver to ride through
+ * `backupHours` (backed-up appliances only), and the simultaneous peak and
+ * starting-surge demand used for inverter sizing (all appliances — non-backed-up
+ * loads still run through the inverter on sun or grid).
  */
 export function analyseEnergy(loads: NormalisedLoad[], backupHours: number): EnergyAnalysis {
   let dailyWh = 0;
   let nightWh = 0;
+  let backedUpNightWh = 0;
   let backupWh = 0;
   let simultaneousW = 0;
   let largestNonSimultaneousW = 0;
@@ -43,11 +51,15 @@ export function analyseEnergy(loads: NormalisedLoad[], backupHours: number): Ene
 
   const raw = loads.map((l) => {
     const unitTotalW = l.watts * l.quantity;
-    const itemDailyWh = unitTotalW * l.hoursPerDay;
-    const itemNightWh = unitTotalW * l.nightHoursPerDay;
+    const averageW = unitTotalW * l.dutyCycle;
+    const itemDailyWh = averageW * l.hoursPerDay;
+    const itemNightWh = averageW * l.nightHoursPerDay;
     dailyWh += itemDailyWh;
     nightWh += itemNightWh;
-    backupWh += unitTotalW * Math.min(l.hoursPerDay, backupHours);
+    if (l.backedUp) {
+      backedUpNightWh += itemNightWh;
+      backupWh += averageW * Math.min(l.hoursPerDay, backupHours);
+    }
 
     if (l.simultaneousUse) simultaneousW += unitTotalW;
     else largestNonSimultaneousW = Math.max(largestNonSimultaneousW, unitTotalW);
@@ -67,6 +79,8 @@ export function analyseEnergy(loads: NormalisedLoad[], backupHours: number): Ene
       watts: l.watts,
       hoursPerDay: l.hoursPerDay,
       nightHoursPerDay: round(l.nightHoursPerDay, 2),
+      dutyCycle: l.dutyCycle,
+      backedUp: l.backedUp,
       dailyWh: round(itemDailyWh, 1),
       shareOfTotal: dailyWh > 0 ? round(itemDailyWh / dailyWh, 4) : 0,
     }))
@@ -77,6 +91,7 @@ export function analyseEnergy(loads: NormalisedLoad[], backupHours: number): Ene
     dailyKwh: round(dailyWh / 1000, 3),
     daytimeKwh: round((dailyWh - nightWh) / 1000, 3),
     nighttimeKwh: round(nightWh / 1000, 3),
+    backedUpNighttimeKwh: round(backedUpNightWh / 1000, 3),
     backupKwh: round(backupWh / 1000, 3),
     peakLoadW: round(peakLoadW, 1),
     peakSurgeW: round(peakLoadW + largestSurgeIncrementW, 1),

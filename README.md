@@ -48,7 +48,7 @@ npm run db:migrate
 npm run db:seed
 ```
 
-Optional demo marketplace data (two clearly labelled demo businesses with listings and logins):
+Optional demo marketplace data: two clearly labelled demo businesses with listings, logins, test-mode payouts, and one deal of every type (including pre-approved PAYG, instalment and metered offers):
 
 ```bash
 npm run db:seed:demo -w @solaris/api              # remove again with: npm run db:seed:demo -w @solaris/api -- --remove
@@ -64,6 +64,8 @@ PAYSTACK_SECRET_KEY=<your test secret key, starts with sk_test_>   # never commi
 ```
 
 Sellers connect a payout bank account under *My business → Payouts*. Payments settle to them directly through Paystack subaccounts, minus SOLARIS's commission.
+
+PAYG, instalment and metered plans are billed by SOLARIS. A job inside the API sends reminders, charges consenting customers' saved cards and flags overdue plans. In production, set `DATA_ENCRYPTION_KEY` (32 random bytes, base64), which encrypts the stored card authorizations.
 
 ## Run
 

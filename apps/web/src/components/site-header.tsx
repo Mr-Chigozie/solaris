@@ -12,6 +12,7 @@ import { cn } from '@/lib/format';
 const NAV = [
   { href: '/calculator', label: 'Solar Calculator', flag: 'calculator' },
   { href: '/marketplace', label: 'Marketplace', flag: 'marketplace' },
+  { href: '/deals', label: 'Deals', flag: 'deals' },
   { href: '/installers', label: 'Find Installers', flag: 'installerDirectory' },
   { href: '/#how-it-works', label: 'How It Works' },
 ] as const;

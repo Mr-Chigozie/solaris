@@ -1,6 +1,7 @@
 'use client';
 
 import { DEFAULT_SITE_SETTINGS, FONT_CHOICES, type SiteSettingKey } from '@solaris/validation';
+import { Portal } from '@/components/ui/portal';
 import { History, Loader2, Lock, Minus, Plus, RotateCcw, Save, Undo2, X } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -363,7 +364,8 @@ function HistoryDrawer({ settingKey, canRestore, onClose, onRestored }: { settin
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" onClick={onClose}>
+    <Portal>
+<div className="fixed inset-0 z-50 flex justify-end bg-black/60 backdrop-blur-sm" onClick={onClose}>
       <aside className="h-full w-full max-w-md overflow-y-auto border-l border-white/10 bg-ink-900 p-6" onClick={(e) => e.stopPropagation()} aria-label="Version history">
         <div className="flex items-center justify-between">
           <h3 className="text-lg font-bold text-white">Version history</h3>
@@ -391,6 +393,7 @@ function HistoryDrawer({ settingKey, canRestore, onClose, onRestored }: { settin
         </ol>
       </aside>
     </div>
+</Portal>
   );
 }
 

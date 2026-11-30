@@ -42,6 +42,9 @@ export const seoSchema = z.object({
 export const featuresSchema = z.object({
   calculator: z.boolean(),
   marketplace: z.boolean(),
+  deals: z.boolean(),
+  /** Instalment, PAYG and metered plans (recurring payments collected through SOLARIS). */
+  financing: z.boolean(),
   installerDirectory: z.boolean(),
   consumerRegistration: z.boolean(),
   installerRegistration: z.boolean(),
@@ -187,6 +190,8 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   features: {
     calculator: true,
     marketplace: true,
+    deals: true,
+    financing: true,
     installerDirectory: true,
     consumerRegistration: true,
     installerRegistration: true,
@@ -297,11 +302,11 @@ export const DEFAULT_SITE_SETTINGS: SiteSettings = {
   },
   pricing: {
     pricesReviewed: '2026-11',
-    panelPricePerWatt: 280,
-    batteryPricePerKwh: { LIFEPO4: 380_000, LEAD_ACID_AGM: 150_000, LEAD_ACID_TUBULAR: 135_000 },
-    inverterPricePerKva: 180_000,
-    balanceOfSystemFraction: 0.12,
-    installationFraction: 0.1,
+    panelPricePerWatt: 260,
+    batteryPricePerKwh: { LIFEPO4: 260_000, LEAD_ACID_AGM: 150_000, LEAD_ACID_TUBULAR: 135_000 },
+    inverterPricePerKva: 130_000,
+    balanceOfSystemFraction: 0.1,
+    installationFraction: 0.08,
     logisticsFlat: 50_000,
     contingencyFraction: 0.05,
   },
@@ -315,19 +320,26 @@ export const curationSchema = z.object({
   hiddenReason: z.string().trim().max(300).optional(),
 });
 
-export const applianceAdminSchema = z.object({
+const applianceFields = {
   id: z.string().trim().regex(/^[a-z0-9-]{2,48}$/, 'Lowercase letters, numbers and dashes'),
   name: z.string().trim().min(2).max(80),
-  category: z.enum(['LIGHTING', 'COOLING', 'REFRIGERATION', 'ENTERTAINMENT', 'OFFICE', 'KITCHEN', 'LAUNDRY', 'WATER', 'SECURITY', 'OTHER']),
+  category: z.enum(['LIGHTING', 'COOLING', 'REFRIGERATION', 'ENTERTAINMENT', 'OFFICE', 'KITCHEN', 'LAUNDRY', 'WATER', 'SECURITY', 'NETWORKING', 'MEDICAL', 'COMMERCIAL', 'OTHER']),
   defaultWatts: z.number().positive().max(100_000),
   surgeFactor: z.number().min(1).max(8),
   typicalHoursPerDay: z.number().gt(0).max(24),
   typicalNightFraction: z.number().min(0).max(1),
+  dutyCycle: z.number().min(0.05).max(1).optional(),
   note: z.string().trim().max(200).optional(),
-  isActive: z.boolean().default(true),
-  sortOrder: z.number().int().min(0).max(10_000).default(0),
+  isActive: z.boolean(),
+  sortOrder: z.number().int().min(0).max(10_000),
+};
+export const applianceAdminSchema = z.object({
+  ...applianceFields,
+  isActive: applianceFields.isActive.default(true),
+  sortOrder: applianceFields.sortOrder.default(0),
 });
-export const applianceAdminUpdateSchema = applianceAdminSchema.omit({ id: true }).partial();
+/** No defaults here: in Zod 4 `.partial()` still applies them, which would reset fields on every PATCH. */
+export const applianceAdminUpdateSchema = z.object(applianceFields).omit({ id: true }).partial();
 
 export const adminTeamUpdateSchema = z.object({
   adminRoles: z.array(z.enum(['SUPER_ADMIN', 'CONTENT_EDITOR', 'OPERATIONS', 'MARKETPLACE_CURATOR'])).max(4),

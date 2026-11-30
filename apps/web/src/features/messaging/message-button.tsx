@@ -1,6 +1,7 @@
 'use client';
 
 import { Loader2, MessageSquare, Send, X } from 'lucide-react';
+import { Portal } from '@/components/ui/portal';
 import { usePathname, useRouter } from 'next/navigation';
 import { useState } from 'react';
 import { useAuth } from '@/features/auth/auth-context';
@@ -65,7 +66,8 @@ export function MessageButton({ organization, contextType = 'GENERAL', contextId
       </button>
 
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && setOpen(false)}>
+        <Portal>
+<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 p-0 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && setOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label={`Message ${organization.name}`} className="card w-full max-w-lg rounded-b-none p-6 sm:rounded-[var(--brand-radius)]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3">
               <div>
@@ -92,6 +94,7 @@ export function MessageButton({ organization, contextType = 'GENERAL', contextId
             </div>
           </div>
         </div>
+</Portal>
       )}
     </>
   );

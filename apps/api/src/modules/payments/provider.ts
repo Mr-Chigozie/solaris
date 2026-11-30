@@ -21,6 +21,14 @@ export interface InitializeArgs {
   metadata: Record<string, string>;
 }
 
+export interface CardAuthorization {
+  authorizationCode: string;
+  reusable: boolean;
+  last4?: string;
+  brand?: string;
+  expiry?: string;
+}
+
 export interface VerifiedCharge {
   reference: string;
   status: 'success' | 'failed' | 'abandoned' | 'pending';
@@ -28,7 +36,19 @@ export interface VerifiedCharge {
   currency: string;
   channel?: string;
   paidAt?: string;
+  /** Present for card payments; reusable cards can be charged again (with consent). */
+  authorization?: CardAuthorization;
   raw: unknown;
+}
+
+export interface ChargeAuthorizationArgs {
+  email: string;
+  amountKobo: number;
+  reference: string;
+  authorizationCode: string;
+  subaccountCode: string;
+  platformFeeKobo: number;
+  metadata: Record<string, string>;
 }
 
 export interface Bank {
@@ -40,6 +60,8 @@ export interface PaymentProvider {
   readonly name: 'PAYSTACK' | 'MOCK';
   initialize(args: InitializeArgs): Promise<{ authorizationUrl: string }>;
   verify(reference: string): Promise<VerifiedCharge>;
+  /** Charge a saved card (recurring plan payments). Same split rules as initialize. */
+  chargeAuthorization(args: ChargeAuthorizationArgs): Promise<VerifiedCharge>;
   listBanks(): Promise<Bank[]>;
   resolveAccount(accountNumber: string, bankCode: string): Promise<{ accountName: string }>;
   createSubaccount(args: { businessName: string; bankCode: string; accountNumber: string; percentageCharge: number }): Promise<{ subaccountCode: string }>;
@@ -47,6 +69,32 @@ export interface PaymentProvider {
 }
 
 /* ───────────────────────────── Paystack */
+
+interface PaystackTxn {
+  reference: string;
+  status: VerifiedCharge['status'];
+  amount: number;
+  currency: string;
+  channel?: string;
+  paid_at?: string;
+  authorization?: { authorization_code?: string; reusable?: boolean; last4?: string; brand?: string; card_type?: string; exp_month?: string; exp_year?: string };
+}
+
+function toVerified(d: PaystackTxn): VerifiedCharge {
+  const a = d.authorization;
+  return {
+    reference: d.reference,
+    status: d.status,
+    amountKobo: d.amount,
+    currency: d.currency,
+    channel: d.channel,
+    paidAt: d.paid_at,
+    authorization: a?.authorization_code
+      ? { authorizationCode: a.authorization_code, reusable: Boolean(a.reusable), last4: a.last4, brand: a.brand ?? a.card_type, expiry: a.exp_month && a.exp_year ? `${a.exp_month}/${String(a.exp_year).slice(-2)}` : undefined }
+      : undefined,
+    raw: d,
+  };
+}
 
 class PaystackProvider implements PaymentProvider {
   readonly name = 'PAYSTACK' as const;
@@ -89,11 +137,23 @@ class PaystackProvider implements PaymentProvider {
   }
 
   async verify(reference: string): Promise<VerifiedCharge> {
-    const d = await this.call<{ reference: string; status: VerifiedCharge['status']; amount: number; currency: string; channel?: string; paid_at?: string }>(
-      'GET',
-      `/transaction/verify/${encodeURIComponent(reference)}`,
-    );
-    return { reference: d.reference, status: d.status, amountKobo: d.amount, currency: d.currency, channel: d.channel, paidAt: d.paid_at, raw: d };
+    const d = await this.call<PaystackTxn>('GET', `/transaction/verify/${encodeURIComponent(reference)}`);
+    return toVerified(d);
+  }
+
+  async chargeAuthorization(a: ChargeAuthorizationArgs): Promise<VerifiedCharge> {
+    const d = await this.call<PaystackTxn>('POST', '/transaction/charge_authorization', {
+      authorization_code: a.authorizationCode,
+      email: a.email,
+      amount: a.amountKobo,
+      currency: 'NGN',
+      reference: a.reference,
+      subaccount: a.subaccountCode,
+      transaction_charge: a.platformFeeKobo,
+      bearer: 'subaccount',
+      metadata: a.metadata,
+    });
+    return toVerified(d);
   }
 
   async listBanks() {
@@ -143,7 +203,23 @@ class MockProvider implements PaymentProvider {
   async verify(reference: string): Promise<VerifiedCharge> {
     const c = mockCharges.get(reference);
     if (!c) throw new AppError(404, 'PAYMENT_NOT_FOUND', 'Unknown payment reference');
-    return { reference, status: c.status, amountKobo: c.amountKobo, currency: 'NGN', channel: 'mock', paidAt: new Date().toISOString(), raw: { mock: true } };
+    return {
+      reference,
+      status: c.status,
+      amountKobo: c.amountKobo,
+      currency: 'NGN',
+      channel: 'card',
+      paidAt: new Date().toISOString(),
+      authorization: { authorizationCode: `AUTH_mock_${reference}`, reusable: true, last4: '4081', brand: 'visa', expiry: '12/30' },
+      raw: { mock: true },
+    };
+  }
+
+  /** Mock saved-card charge: succeeds unless the amount ends in 13 kobo (to exercise failures in tests). */
+  async chargeAuthorization(a: ChargeAuthorizationArgs): Promise<VerifiedCharge> {
+    const ok = a.authorizationCode.startsWith('AUTH_mock_') && a.amountKobo % 100 !== 13;
+    mockCharges.set(a.reference, { amountKobo: a.amountKobo, status: ok ? 'success' : 'failed' });
+    return { reference: a.reference, status: ok ? 'success' : 'failed', amountKobo: a.amountKobo, currency: 'NGN', channel: 'card', paidAt: new Date().toISOString(), raw: { mock: true, recurring: true } };
   }
 
   async listBanks() {

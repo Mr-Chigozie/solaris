@@ -7,7 +7,7 @@ import { validateBody } from '../../middleware/validate';
 import { prisma } from '../../lib/prisma';
 import { AppError } from '../../shared/errors';
 import { ok } from '../../shared/http';
-import { applySuccessfulCharge } from '../commerce/commerce.service';
+import { applySuccessfulCharge } from './settlement';
 import { getSetting } from '../settings/settings.service';
 import { mockCharges, paymentProvider, requireProvider, type Bank } from './provider';
 

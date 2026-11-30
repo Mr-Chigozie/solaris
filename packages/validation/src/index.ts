@@ -26,6 +26,8 @@ export const applianceLoadSchema = z
     nightHoursPerDay: z.number().min(0).max(24).optional(),
     simultaneousUse: z.boolean().optional(),
     surgeFactor: z.number().min(1).max(8).optional(),
+    dutyCycle: z.number().min(0.05).max(1).optional(),
+    backedUp: z.boolean().optional(),
   })
   .refine((a) => a.nightHoursPerDay === undefined || a.nightHoursPerDay <= a.hoursPerDay, {
     message: 'Night hours cannot exceed total hours per day',
@@ -142,4 +144,5 @@ export const paginationSchema = z.object({
 export * from './site-settings';
 export * from './marketplace';
 export * from './commerce';
+export * from './deals';
 export { z };

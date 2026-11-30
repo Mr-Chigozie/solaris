@@ -2,12 +2,14 @@ import { createApp } from './app';
 import { env } from './config/env';
 import { logger } from './lib/logger';
 import { prisma } from './lib/prisma';
+import { startBillingScheduler } from './modules/plans/plans.service';
 
 const app = createApp();
 
 const server = app.listen(env.PORT, () => {
   logger.info(`SOLARIS API listening on http://localhost:${env.PORT}/api/v1 (${env.NODE_ENV})`);
   void checkDatabaseEncoding();
+  if (env.BILLING_SCHEDULER === 'on') startBillingScheduler();
 });
 
 /** Naira signs, Nigerian names and emoji need UTF-8. Warn loudly if the database isn't. */

@@ -11,7 +11,14 @@ export interface ApplianceRow {
   simultaneousUse: boolean;
   /** From the (admin-managed) catalogue, so new appliances size correctly. */
   surgeFactor?: number;
+  /** Share of on-hours at rated power (AC thermostat cycling). From the catalogue. */
+  dutyCycle?: number;
+  /** false = runs on sun or grid only; the battery is not sized for it. */
+  backedUp?: boolean;
 }
+
+/** Daily energy of one row, matching the engine (duty cycle applied). */
+export const rowDailyKwh = (r: ApplianceRow) => (r.watts * r.quantity * r.hoursPerDay * (r.dutyCycle ?? 1)) / 1000;
 
 export interface AdvancedOptions {
   solarDesignBasis: SolarDesignBasis;
@@ -47,6 +54,7 @@ export function rowFromCatalog(a: CatalogAppliance, quantity = 1): ApplianceRow 
     nightHoursPerDay: Math.round(a.typicalHoursPerDay * a.typicalNightFraction * 10) / 10,
     simultaneousUse: true,
     surgeFactor: a.surgeFactor,
+    ...(a.dutyCycle && a.dutyCycle < 1 ? { dutyCycle: a.dutyCycle } : {}),
   };
 }
 
@@ -97,6 +105,8 @@ export function toSizingInput(s: CalculatorState): SizingInput {
       ...(r.nightHoursPerDay !== undefined ? { nightHoursPerDay: r.nightHoursPerDay } : {}),
       simultaneousUse: r.simultaneousUse,
       ...(r.surgeFactor && r.surgeFactor >= 1 && r.surgeFactor <= 8 ? { surgeFactor: r.surgeFactor } : {}),
+      ...(r.dutyCycle && r.dutyCycle >= 0.05 && r.dutyCycle <= 1 ? { dutyCycle: r.dutyCycle } : {}),
+      ...(r.backedUp === false ? { backedUp: false } : {}),
     })),
     assumptions: {
       solarDesignBasis: s.advanced.solarDesignBasis,
@@ -137,5 +147,8 @@ export const CATEGORY_LABELS: Record<string, string> = {
   LAUNDRY: 'Laundry',
   WATER: 'Water',
   SECURITY: 'Security',
+  NETWORKING: 'Networking & servers',
+  MEDICAL: 'Clinic & lab',
+  COMMERCIAL: 'Shop, salon & farm',
   OTHER: 'Other',
 };

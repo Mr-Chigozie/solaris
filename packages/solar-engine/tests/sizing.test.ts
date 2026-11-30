@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { calculateSystem, findState, selectBankVoltage, SizingInputError, type SizingInput } from '../src';
+import { calculateSystem, DEFAULT_COST_ASSUMPTIONS, findState, selectBankVoltage, SizingInputError, type SizingInput } from '../src';
 
 const household: SizingInput = {
   location: { state: 'FCT', city: 'Abuja' },
@@ -186,10 +186,71 @@ describe('engineering behaviour', () => {
 describe('reference prices', () => {
   it('apply as a baseline without flagging a user override', () => {
     const base = calculateSystem(household);
-    const priced = calculateSystem({ ...household, referencePrices: { panelPricePerWatt: 560, pricesReviewed: '2027-01' } });
+    const priced = calculateSystem({ ...household, referencePrices: { panelPricePerWatt: DEFAULT_COST_ASSUMPTIONS.panelPricePerWatt * 2, pricesReviewed: '2027-01' } });
     const panels = (r: typeof base) => r.cost.lineItems.find((i) => i.code === 'SOLAR_PANELS')!.amount;
     expect(panels(priced)).toBe(panels(base) * 2);
     expect(priced.cost.pricesReviewed).toBe('2027-01');
     expect(priced.warnings.map((w) => w.code)).not.toContain('ASSUMPTION_OVERRIDDEN');
+  });
+});
+
+describe('duty cycle and battery backup', () => {
+  const acHome: SizingInput = {
+    location: { state: 'FC' },
+    gridAvailable: true,
+    backupHours: 10,
+    autonomyDays: 1,
+    appliances: [
+      { catalogId: 'ac-1-5hp', name: 'Air conditioner (1.5 HP)', quantity: 2, watts: 1300, hoursPerDay: 6, nightHoursPerDay: 3.6 },
+      { catalogId: 'led-bulb', name: 'LED bulb', quantity: 8, watts: 10, hoursPerDay: 6, nightHoursPerDay: 5.4 },
+    ],
+  };
+
+  it('applies the catalogue duty cycle to energy but not to peak power', () => {
+    const r = calculateSystem(acHome);
+    // 2 × 1300 W × 6 h × 0.75 + 8 × 10 W × 6 h
+    expect(r.energy.dailyWh).toBeCloseTo(2 * 1300 * 6 * 0.75 + 8 * 10 * 6, 1);
+    expect(r.energy.peakLoadW).toBe(2 * 1300 + 80);
+  });
+
+  it('an explicit duty cycle overrides the catalogue', () => {
+    const r = calculateSystem({ ...acHome, appliances: acHome.appliances.map((a) => ({ ...a, dutyCycle: 1 })) });
+    expect(r.energy.dailyWh).toBeCloseTo(2 * 1300 * 6 + 8 * 10 * 6, 1);
+  });
+
+  it('loads off battery backup still size the inverter and panels, not the battery', () => {
+    const backed = calculateSystem(acHome);
+    const offBattery = calculateSystem({ ...acHome, appliances: acHome.appliances.map((a) => (a.catalogId === 'ac-1-5hp' ? { ...a, backedUp: false } : a)) });
+    expect(offBattery.energy.dailyWh).toBe(backed.energy.dailyWh);
+    expect(offBattery.inverter.recommendedKva).toBe(backed.inverter.recommendedKva);
+    expect(offBattery.solar.panelCount).toBe(backed.solar.panelCount);
+    expect(offBattery.energy.backupKwh).toBeCloseTo(8 * 10 * 6 / 1000, 3);
+    expect(offBattery.battery.requiredNominalKwh).toBeLessThan(backed.battery.requiredNominalKwh / 5);
+  });
+
+  it('suggests verified savings for AC-heavy designs, largest first', () => {
+    const r = calculateSystem(acHome);
+    const codes = r.savings.map((s) => s.code);
+    expect(codes).toContain('AC_OFF_BATTERY');
+    expect(codes).toContain('INVERTER_AC');
+    for (const s of r.savings) {
+      expect(s.saving).toBe(r.cost.total - s.newTotal);
+      expect(s.saving).toBeGreaterThan(0);
+    }
+    const sorted = [...r.savings].sort((a, b) => b.saving - a.saving);
+    expect(r.savings).toEqual(sorted);
+    // The alternative is itself a real design: applying it reproduces the total.
+    const ac = r.savings.find((s) => s.code === 'AC_OFF_BATTERY')!;
+    const applied = calculateSystem({ ...acHome, appliances: acHome.appliances.map((a) => (a.catalogId === 'ac-1-5hp' ? { ...a, backedUp: false } : a)) });
+    expect(applied.cost.total).toBe(ac.newTotal);
+    expect(ac.apply.appliances).toEqual([{ index: 0, patch: { backedUp: false } }]);
+  });
+
+  it('never suggests taking medical loads off the battery', () => {
+    const r = calculateSystem({
+      ...acHome,
+      appliances: [{ catalogId: 'oxygen-concentrator', name: 'Oxygen concentrator', quantity: 3, watts: 350, hoursPerDay: 12 }, { catalogId: 'autoclave', name: 'Autoclave', quantity: 1, watts: 2000, hoursPerDay: 1 }],
+    });
+    expect(r.savings.map((s) => s.code)).not.toContain('HEAVY_LOADS_OFF_BATTERY');
   });
 });

@@ -7,7 +7,8 @@ import { prisma } from '../../lib/prisma';
 import { AppError } from '../../shared/errors';
 import { ok } from '../../shared/http';
 import { requireProvider } from '../payments/provider';
-import { applySuccessfulCharge, expireIfStale, postThreadMessage, reference, statusLine, toKobo } from './commerce.service';
+import { applySuccessfulCharge } from '../payments/settlement';
+import { expireIfStale, postThreadMessage, reference, statusLine, toKobo } from './commerce.service';
 
 export const ordersRouter = Router();
 

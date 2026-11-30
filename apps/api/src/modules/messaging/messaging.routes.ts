@@ -181,6 +181,9 @@ messagingRouter.get('/conversations/:id', async (req, res) => {
     } else if (c.contextType === 'SERVICE') {
       const s = await prisma.service.findUnique({ where: { id: c.contextId }, select: { id: true, title: true, priceType: true, price: true } });
       if (s) context = { type: 'SERVICE', ...s, price: s.price === null ? null : Number(s.price) };
+    } else if (c.contextType === 'DEAL') {
+      const d = await prisma.deal.findUnique({ where: { id: c.contextId }, select: { id: true, title: true, type: true, highlights: true, terms: true, items: { select: { productId: true, serviceId: true, quantity: true, snapshot: true } } } });
+      if (d) context = { ...d, type: 'DEAL', dealType: d.type };
     } else if (c.contextType === 'DESIGN') {
       const d = await prisma.solarDesign.findUnique({
         where: { id: c.contextId },

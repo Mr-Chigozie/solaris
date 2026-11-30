@@ -1,11 +1,12 @@
 import { resolveAssumptions } from './assumptions';
 import { sizeBattery } from './battery';
 import { estimateCost } from './cost';
+import { findCatalogAppliance } from './data/appliances';
 import { NATIONAL_FALLBACK, SOLAR_DATA_VERSION, findState } from './data/locations';
 import { analyseEnergy, normaliseLoads, type NormalisedLoad } from './energy';
 import { sizeInverter } from './inverter';
 import { sizeChargeController, sizeSolarArray } from './panels';
-import type { DesignWarning, SizingInput, SizingResult } from './types';
+import type { ApplianceLoad, DesignWarning, SavingsSuggestion, SizingInput, SizingResult } from './types';
 import { ENGINE_VERSION } from './version';
 
 export class SizingInputError extends Error {
@@ -23,6 +24,12 @@ export class SizingInputError extends Error {
  * the same output, which is what makes saved designs and quotations reproducible.
  */
 export function calculateSystem(input: SizingInput): SizingResult {
+  const result = calculateCore(input);
+  result.savings = suggestSavings(input, result);
+  return result;
+}
+
+function calculateCore(input: SizingInput): SizingResult {
   if (!Array.isArray(input.appliances) || input.appliances.length === 0) {
     throw new SizingInputError('At least one appliance is required.');
   }
@@ -61,6 +68,7 @@ export function calculateSystem(input: SizingInput): SizingResult {
     solar,
     chargeController,
     cost,
+    savings: [],
     assumptions: a,
     warnings,
   };
@@ -136,4 +144,95 @@ function collectWarnings(ctx: {
   });
 
   return w;
+}
+
+/* ─────────────────────────────────────────────── savings suggestions */
+
+const NON_INVERTER_AC_SWAP: Record<string, string> = {
+  'ac-1hp': 'ac-inverter-1hp',
+  'ac-1-5hp': 'ac-inverter-1-5hp',
+  'ac-2hp': 'ac-inverter-2hp',
+};
+
+const isAirConditioner = (l: ApplianceLoad) =>
+  !l.catalogId?.startsWith('server-') && (Boolean(l.catalogId?.startsWith('ac-')) || /air ?condition|ac/i.test(l.name));
+
+const isCritical = (l: ApplianceLoad) => findCatalogAppliance(l.catalogId)?.category === 'MEDICAL';
+
+const kwh = (n: number) => `${Math.round(n * 10) / 10} kWh`;
+
+/**
+ * Cost-cutting alternatives. Each is a full re-run of the engine with one change,
+ * so the saving shown is exactly what the user would see if they made it.
+ */
+function suggestSavings(input: SizingInput, base: SizingResult): SavingsSuggestion[] {
+  const baseTotal = base.cost.total;
+  const baseBattery = base.battery.configuration?.installedNominalKwh ?? 0;
+  const out: SavingsSuggestion[] = [];
+
+  type Change = SavingsSuggestion['apply'];
+  const applyChange = (change: Change): SizingInput => ({
+    ...input,
+    ...(change.backupHours !== undefined ? { backupHours: change.backupHours } : {}),
+    appliances: input.appliances.map((l, i) => {
+      const p = change.appliances?.find((c) => c.index === i);
+      return p ? { ...l, ...p.patch } : l;
+    }),
+  });
+
+  const tryVariant = (change: Change, make: (r: SizingResult) => Pick<SavingsSuggestion, 'code' | 'title' | 'detail'>) => {
+    try {
+      const r = calculateCore(applyChange(change));
+      const saving = baseTotal - r.cost.total;
+      if (saving >= Math.max(baseTotal * 0.03, 50_000)) out.push({ ...make(r), newTotal: r.cost.total, saving, apply: change });
+    } catch {
+      /* a variant that cannot be sized is simply not suggested */
+    }
+  };
+  const batteryAfter = (r: SizingResult) => `Battery goes from ${kwh(baseBattery)} to ${kwh(r.battery.configuration?.installedNominalKwh ?? 0)}.`;
+  const indexed = input.appliances.map((l, index) => ({ l, index }));
+  const offBattery = (rows: typeof indexed) => rows.map(({ index }) => ({ index, patch: { backedUp: false } }));
+
+  const acs = indexed.filter(({ l }) => isAirConditioner(l) && l.backedUp !== false);
+  if (acs.length > 0 && base.battery.required) {
+    tryVariant({ appliances: offBattery(acs) }, (r) => ({
+      code: 'AC_OFF_BATTERY',
+      title: 'Run the ACs on sun and grid only',
+      detail: `Keep lights, fans, fridge and sockets on battery, and let the ACs run whenever there is sunshine or grid power. ${batteryAfter(r)}`,
+    }));
+  }
+
+  const swaps = indexed.flatMap(({ l, index }) => {
+    const from = findCatalogAppliance(l.catalogId);
+    const to = l.catalogId ? findCatalogAppliance(NON_INVERTER_AC_SWAP[l.catalogId]) : undefined;
+    if (!from || !to) return [];
+    const patch: Partial<ApplianceLoad> = { catalogId: to.id, name: to.name, watts: Math.round((l.watts * to.defaultWatts) / from.defaultWatts), surgeFactor: to.surgeFactor, dutyCycle: to.dutyCycle ?? 1 };
+    return [{ index, patch }];
+  });
+  if (swaps.length > 0) {
+    tryVariant({ appliances: swaps }, (r) => ({
+      code: 'INVERTER_AC',
+      title: 'Choose inverter-type ACs',
+      detail: `Inverter ACs soft-start and run at about half power once the room is cool. They cost more to buy, but shrink the inverter and battery. ${batteryAfter(r)} Inverter: ${r.inverter.recommendedKva} kVA instead of ${base.inverter.recommendedKva} kVA.`,
+    }));
+  }
+
+  const heavy = indexed.filter(({ l }) => !isAirConditioner(l) && !isCritical(l) && l.backedUp !== false && l.watts >= 800);
+  if (heavy.length > 0 && base.battery.required) {
+    tryVariant({ appliances: offBattery(heavy) }, (r) => ({
+      code: 'HEAVY_LOADS_OFF_BATTERY',
+      title: 'Use heavy appliances in the daytime',
+      detail: `${heavy.map(({ l }) => l.name).join(', ')} draw a lot of power. Using them only when there is sun or grid power keeps them off the battery. ${batteryAfter(r)}`,
+    }));
+  }
+
+  if (input.backupHours > 6 && base.battery.required) {
+    tryVariant({ backupHours: 6 }, (r) => ({
+      code: 'SHORTER_BACKUP',
+      title: `Plan for 6 hours of backup instead of ${input.backupHours}`,
+      detail: `An evening of backup covers most outages; the panels recharge the battery the next morning. ${batteryAfter(r)}`,
+    }));
+  }
+
+  return out.sort((x, y) => y.saving - x.saving);
 }

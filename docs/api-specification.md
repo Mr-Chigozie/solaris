@@ -151,6 +151,31 @@ Example body for `/solar/designs/estimate`:
 | GET/PUT | `/organizations/:orgId/payouts`, POST `/organizations/:orgId/payouts/resolve` | MANAGE_BILLING. Creates the Paystack subaccount; stores masked details only |
 | POST | `/payments/mock/:reference/complete` | development only (`PAYMENTS_PROVIDER=mock`) |
 
+## Deals
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/deals?type&state&q&seller` · `/deals/:id` | public (live deals of verified sellers; financing hidden when the `financing` toggle is off) |
+| POST | `/deals/:id/enquire` | signed in. Opens a DEAL-context chat (simple deal types) |
+| POST | `/deals/:id/apply` | signed in. PAYG, instalments, metered and group buy; one open application per deal |
+| GET | `/deal-applications` | signed in (mine) |
+| GET/POST | `/organizations/:orgId/deals` · GET/PUT/DELETE `/organizations/:orgId/deals/:id` · POST `…/:id/status` | MANAGE_PRODUCTS |
+| GET | `/organizations/:orgId/deal-applications?status` · POST `…/:id/decision` | MANAGE_ORDERS. Approving a plan deal creates the plan offer |
+| GET | `/admin/deals?status` · POST `/admin/deals/:id/review` · PATCH `/admin/deals/:id/curation` | MARKETPLACE_CURATOR |
+
+## Payment plans
+
+| Method | Path | Who |
+|---|---|---|
+| GET | `/plans` · `/plans/:id` | customer, or seller staff (MANAGE_ORDERS / MESSAGE_CUSTOMERS). Never returns the stored card token |
+| POST | `/plans/:id/accept` (`acknowledgeTerms: true`, `autoCharge`) · `/plans/:id/decline` | customer |
+| POST | `/plans/:id/charges/:chargeId/pay` (`useSavedCard?`) | customer. Checkout URL, or charges the saved card |
+| POST | `/plans/:id/topup` (`periods`, `useSavedCard?`) | customer, PAYG |
+| PATCH | `/plans/:id/auto-charge` | customer. Off also deletes the saved card |
+| POST | `/plans/:id/verify-payment` | participant |
+| GET | `/organizations/:orgId/plans` · `/organizations/:orgId/plans/:id/status` | MANAGE_ORDERS. Status is for device integrations (credit active, owned) |
+| POST | `/organizations/:orgId/plans/:id/meter-readings` | MANAGE_ORDERS. Metered plans |
+
 ## Planned
 
 `/reviews`, `/organizations/:orgId/members` (staff invitations), projects & installations.

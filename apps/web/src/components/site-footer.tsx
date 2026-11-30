@@ -9,6 +9,7 @@ export function SiteFooter() {
   const platform: Array<[string, string]> = [
     ...(features.calculator ? [['Solar Calculator', '/calculator'] as [string, string]] : []),
     ...(features.marketplace ? [['Marketplace', '/marketplace'] as [string, string]] : []),
+    ...(features.deals ? [['Deals & offers', '/deals'] as [string, string]] : []),
     ...(features.installerDirectory ? [['Find Installers', '/installers'] as [string, string]] : []),
   ];
   const business: Array<[string, string]> = [

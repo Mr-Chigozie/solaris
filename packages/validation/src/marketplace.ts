@@ -91,7 +91,7 @@ export type BusinessProfileDto = z.infer<typeof businessProfileSchema>;
 
 /* Listings -------------------------------------------------------------- */
 
-export const productInputSchema = z.object({
+const productFields = {
   name: z.string().trim().min(2).max(140),
   category: productCategory,
   brand: z.string().trim().max(80).optional(),
@@ -99,13 +99,22 @@ export const productInputSchema = z.object({
   sku: z.string().trim().max(60).optional(),
   description: z.string().trim().max(5000).optional(),
   price: z.number().min(0).max(1_000_000_000).nullable().optional(),
-  specifications: z.record(z.string().max(40), specValue).refine((o) => Object.keys(o).length <= 30, 'Up to 30 specifications').default({}),
-  images: z.array(imageUrl).max(8).default([]),
-  stockQuantity: z.number().int().min(0).max(1_000_000).default(0),
-  trackInventory: z.boolean().default(true),
-  status: listingStatus.default('DRAFT'),
+  specifications: z.record(z.string().max(40), specValue).refine((o) => Object.keys(o).length <= 30, 'Up to 30 specifications'),
+  images: z.array(imageUrl).max(8),
+  stockQuantity: z.number().int().min(0).max(1_000_000),
+  trackInventory: z.boolean(),
+  status: listingStatus,
+};
+export const productInputSchema = z.object({
+  ...productFields,
+  specifications: productFields.specifications.default({}),
+  images: productFields.images.default([]),
+  stockQuantity: productFields.stockQuantity.default(0),
+  trackInventory: productFields.trackInventory.default(true),
+  status: productFields.status.default('DRAFT'),
 });
-export const productUpdateSchema = productInputSchema.partial();
+/** Built without defaults: Zod 4 `.partial()` still applies them, which would reset omitted fields. */
+export const productUpdateSchema = z.object(productFields).partial();
 export type ProductInputDto = z.infer<typeof productInputSchema>;
 
 export const stockUpdateSchema = z.object({ stockQuantity: z.number().int().min(0).max(1_000_000) });

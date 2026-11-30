@@ -7,7 +7,7 @@ import request from 'supertest';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { createApp } from '../src/app';
 import { prisma } from '../src/lib/prisma';
-import { applySuccessfulCharge } from '../src/modules/commerce/commerce.service';
+import { applySuccessfulCharge } from '../src/modules/payments/settlement';
 
 const dbAvailable = await prisma.$queryRaw`SELECT 1`.then(() => true).catch(() => false);
 const adminEmail = process.env.SEED_ADMIN_EMAIL;

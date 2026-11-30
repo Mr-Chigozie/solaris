@@ -142,7 +142,7 @@ export async function expireIfStale(order: { id: string; status: OrderStatus; cr
  * the browser's verify call and the webhook racing each other): the first call
  * wins and the rest are no-ops.
  */
-export async function applySuccessfulCharge(charge: VerifiedCharge) {
+export async function applyOrderCharge(charge: VerifiedCharge) {
   if (charge.status !== 'success') return { applied: false, reason: `status ${charge.status}` };
 
   return prisma.$transaction(async (tx) => {
@@ -152,6 +152,7 @@ export async function applySuccessfulCharge(charge: VerifiedCharge) {
       return { applied: false, reason: 'unknown reference' };
     }
     if (payment.status === 'SUCCEEDED') return { applied: false, reason: 'already applied', orderId: payment.orderId };
+    if (!payment.order) return { applied: false, reason: 'not an order payment' };
 
     const order = payment.order;
     const expectedKobo = toKobo(order.total);

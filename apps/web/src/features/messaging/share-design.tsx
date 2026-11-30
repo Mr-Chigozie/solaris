@@ -1,6 +1,7 @@
 'use client';
 
 import { HardHat, Loader2, Search, Send, X } from 'lucide-react';
+import { Portal } from '@/components/ui/portal';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
@@ -55,7 +56,8 @@ export function ShareDesignButton({ design }: { design: { id: string; title: str
     <>
       <button type="button" onClick={() => setOpen(true)} className="btn btn-secondary"><HardHat className="h-4 w-4" /> Send to an installer</button>
       {open && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && setOpen(false)}>
+        <Portal>
+<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && setOpen(false)}>
           <div role="dialog" aria-modal="true" aria-label="Send design to an installer" className="card flex max-h-[90dvh] w-full max-w-xl flex-col rounded-b-none p-0 sm:rounded-[var(--brand-radius)]" onClick={(e) => e.stopPropagation()}>
             <div className="flex items-start justify-between gap-3 border-b border-white/[0.06] p-5">
               <div>
@@ -108,6 +110,7 @@ export function ShareDesignButton({ design }: { design: { id: string; title: str
             )}
           </div>
         </div>
+</Portal>
       )}
     </>
   );

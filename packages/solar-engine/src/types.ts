@@ -21,6 +21,9 @@ export type ApplianceCategory =
   | 'LAUNDRY'
   | 'WATER'
   | 'SECURITY'
+  | 'NETWORKING'
+  | 'MEDICAL'
+  | 'COMMERCIAL'
   | 'OTHER';
 
 export interface ApplianceLoad {
@@ -38,6 +41,16 @@ export interface ApplianceLoad {
   simultaneousUse?: boolean;
   /** Starting surge multiple of running watts (motors/compressors ≈ 3). Default from catalogue or 1. */
   surgeFactor?: number;
+  /**
+   * Share of `hoursPerDay` the appliance actually draws its rated power (thermostat
+   * cycling of ACs, chillers, water heaters). 0.05–1. Default from catalogue or 1.
+   */
+  dutyCycle?: number;
+  /**
+   * Whether the battery must carry this appliance during outages and at night.
+   * `false` = it runs only on sun or grid (e.g. ACs on a budget system). Default true.
+   */
+  backedUp?: boolean;
 }
 
 export interface SizingInput {
@@ -129,6 +142,8 @@ export interface EnergyBreakdownItem {
   watts: number;
   hoursPerDay: number;
   nightHoursPerDay: number;
+  dutyCycle: number;
+  backedUp: boolean;
   dailyWh: number;
   shareOfTotal: number;
 }
@@ -138,7 +153,9 @@ export interface EnergyAnalysis {
   dailyKwh: number;
   daytimeKwh: number;
   nighttimeKwh: number;
-  /** Energy needed to carry loads for `backupHours`. */
+  /** Night-time energy of the appliances the battery must carry. */
+  backedUpNighttimeKwh: number;
+  /** Energy needed to carry backed-up loads for `backupHours`. */
   backupKwh: number;
   /** Sum of running watts of appliances that can run together. */
   peakLoadW: number;
@@ -237,6 +254,21 @@ export interface DesignWarning {
   message: string;
 }
 
+export interface SavingsSuggestion {
+  code: 'AC_OFF_BATTERY' | 'HEAVY_LOADS_OFF_BATTERY' | 'INVERTER_AC' | 'SHORTER_BACKUP';
+  title: string;
+  detail: string;
+  /** Total of the alternative design (NGN). */
+  newTotal: number;
+  /** Reduction against this design's total (NGN). */
+  saving: number;
+  /** The exact input change, so a client can apply it. Indices refer to `SizingInput.appliances`. */
+  apply: {
+    backupHours?: number;
+    appliances?: Array<{ index: number; patch: Partial<ApplianceLoad> }>;
+  };
+}
+
 export type DesignResultStatus = 'ESTIMATED_REVIEW_REQUIRED';
 
 export interface SizingResult {
@@ -250,6 +282,8 @@ export interface SizingResult {
   solar: SolarArrayRecommendation;
   chargeController: ChargeControllerRecommendation;
   cost: CostEstimate;
+  /** Ways to cut the cost, each re-calculated through the engine. Largest saving first. */
+  savings: SavingsSuggestion[];
   /** The fully resolved assumptions used — persist these to reproduce the design later. */
   assumptions: EngineeringAssumptions;
   warnings: DesignWarning[];

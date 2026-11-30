@@ -23,6 +23,8 @@ import { uploadsRouter, uploadsStatic } from './modules/uploads/uploads.routes';
 import { ordersRouter } from './modules/commerce/orders.routes';
 import { quotationsRouter } from './modules/commerce/quotations.routes';
 import { paymentsRouter, paystackWebhook } from './modules/payments/payments.routes';
+import { dealsRouter } from './modules/deals/deals.routes';
+import { plansRouter } from './modules/plans/plans.routes';
 
 export function createApp() {
   const app = express();
@@ -71,6 +73,8 @@ export function createApp() {
   v1.use(quotationsRouter);
   v1.use(ordersRouter);
   v1.use(paymentsRouter);
+  v1.use(dealsRouter);
+  v1.use(plansRouter);
   v1.use(adminRouter);
 
   app.use('/api/v1', v1);

@@ -1,6 +1,7 @@
 'use client';
 
 import { ArrowLeft, Check, History, Loader2, MessageSquare, Pencil, Printer, ShieldCheck, Undo2, X } from 'lucide-react';
+import { Portal } from '@/components/ui/portal';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { useCallback, useEffect, useState } from 'react';
@@ -244,7 +245,8 @@ function AcceptDialog({ quote, onClose, onAccepted }: { quote: QuoteDetail; onCl
   );
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && onClose()}>
+    <Portal>
+<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="Accept quotation" className="card max-h-[94dvh] w-full max-w-lg overflow-y-auto rounded-b-none p-6 sm:rounded-[var(--brand-radius)]" onClick={(e) => e.stopPropagation()}>
         <h2 className="text-lg font-bold text-white">Accept quotation {quote.reference}</h2>
         <p className="mt-1 text-sm text-ink-400">Total <strong className="text-sun-300">{formatNaira(total)}</strong>. Where should {quote.organization.name} deliver or install?</p>
@@ -270,6 +272,7 @@ function AcceptDialog({ quote, onClose, onAccepted }: { quote: QuoteDetail; onCl
         </div>
       </div>
     </div>
+</Portal>
   );
 }
 

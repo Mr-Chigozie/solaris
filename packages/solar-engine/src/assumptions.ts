@@ -21,21 +21,30 @@ export const BATTERY_CHEMISTRY_PROFILES: Record<
 };
 
 /**
- * Reference prices (NGN). PLACEHOLDERS to validate against live vendor listings —
- * these change frequently with FX. Each saved design keeps the prices it used.
+ * Reference prices (NGN), mid-market retail, reviewed November 2026 against
+ * Nigerian online retailers and price guides (Jumia, Jiji, distributor stores,
+ * installer price lists — see docs/calculation-methodology.md):
+ *
+ *   48 V 100 Ah (≈5 kWh) LiFePO4    ₦0.8–1.65 M   → ₦260k/kWh (mid-tier brands)
+ *   550 W mono panel               ₦115–185 k    → ₦260/W (≈₦143k per panel)
+ *   5 kVA 48 V hybrid inverter     ₦0.47–0.81 M  → ₦130k/kVA
+ *   Installed 5 kVA + 10 kWh kit   ₦4.5–5.5 M    → checked end to end
+ *
+ * Prices move with the naira; admins override these in Settings → Pricing, and
+ * each saved design keeps the prices it was calculated with.
  */
 export const DEFAULT_COST_ASSUMPTIONS: CostAssumptions = {
   currency: 'NGN',
   pricesReviewed: '2026-11',
-  panelPricePerWatt: 280,
+  panelPricePerWatt: 260,
   batteryPricePerKwh: {
-    LIFEPO4: 380_000,
+    LIFEPO4: 260_000,
     LEAD_ACID_AGM: 150_000,
     LEAD_ACID_TUBULAR: 135_000,
   },
-  inverterPricePerKva: 180_000,
-  balanceOfSystemFraction: 0.12,
-  installationFraction: 0.1,
+  inverterPricePerKva: 130_000,
+  balanceOfSystemFraction: 0.1,
+  installationFraction: 0.08,
   logisticsFlat: 50_000,
   contingencyFraction: 0.05,
   estimateUncertaintyFraction: 0.15,

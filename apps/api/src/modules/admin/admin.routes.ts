@@ -140,12 +140,13 @@ adminRouter.patch('/admin/services/:id/curation', requireAdmin('MARKETPLACE_CURA
 /* ═══════════════════════════════════════ appliance catalogue (CURATOR) */
 
 const num = (v: unknown) => Number(v);
-const applianceOut = (a: { defaultWatts: unknown; surgeFactor: unknown; typicalHoursPerDay: unknown; typicalNightFraction: unknown }) => ({
+const applianceOut = (a: { defaultWatts: unknown; surgeFactor: unknown; typicalHoursPerDay: unknown; typicalNightFraction: unknown; dutyCycle: unknown }) => ({
   ...a,
   defaultWatts: num(a.defaultWatts),
   surgeFactor: num(a.surgeFactor),
   typicalHoursPerDay: num(a.typicalHoursPerDay),
   typicalNightFraction: num(a.typicalNightFraction),
+  dutyCycle: num(a.dutyCycle),
 });
 
 adminRouter.get('/admin/appliances', requireAdmin('MARKETPLACE_CURATOR'), async (_req, res) => {

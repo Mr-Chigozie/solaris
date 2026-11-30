@@ -1,6 +1,6 @@
 'use client';
 
-import type { BatteryChemistry, CatalogAppliance, SizingResult, SolarResource } from '@solaris/solar-engine';
+import type { BatteryChemistry, CatalogAppliance, SavingsSuggestion, SizingResult, SolarResource } from '@solaris/solar-engine';
 import { ChevronDown, Loader2, Printer, Save, SlidersHorizontal, WifiOff } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -9,7 +9,7 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/format';
 import { ApplianceEditor } from './appliance-editor';
 import { DesignResults } from './design-results';
-import { DEFAULT_STATE, loadState, saveState, toSizingInput, type CalculatorState } from './model';
+import { DEFAULT_STATE, isRowValid, loadState, saveState, toSizingInput, type CalculatorState } from './model';
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error';
 
@@ -34,10 +34,36 @@ export function Calculator() {
     if (saved) setS(saved);
     setHydrated(true);
     void api<SolarResource[]>('/locations/states').then((r) => setStates(r.data)).catch(() => undefined);
-    void api<CatalogAppliance[]>('/catalog/appliances').then((r) => setCatalog(r.data)).catch(() => undefined);
+    void api<CatalogAppliance[]>('/catalog/appliances')
+      .then((r) => {
+        setCatalog(r.data);
+        // Rows saved before duty cycles existed: take them from the catalogue so the
+        // row kWh shown here matches what the engine calculates.
+        const duty = new Map(r.data.filter((a) => a.dutyCycle && a.dutyCycle < 1).map((a) => [a.id, a.dutyCycle!]));
+        setS((prev) => {
+          if (!prev.appliances.some((row) => row.catalogId && row.dutyCycle === undefined && duty.has(row.catalogId))) return prev;
+          return { ...prev, appliances: prev.appliances.map((row) => (row.catalogId && row.dutyCycle === undefined && duty.has(row.catalogId) ? { ...row, dutyCycle: duty.get(row.catalogId) } : row)) };
+        });
+      })
+      .catch(() => undefined);
   }, []);
 
   const input = useMemo(() => toSizingInput(s), [s]);
+
+  /** Apply an engine savings suggestion. Its indices refer to the valid rows sent to the engine. */
+  const applySaving = (saving: SavingsSuggestion) =>
+    setS((prev) => {
+      const validKeys = prev.appliances.filter(isRowValid).map((r) => r.key);
+      const patches = new Map((saving.apply.appliances ?? []).map((p) => [validKeys[p.index], p.patch]));
+      return {
+        ...prev,
+        ...(saving.apply.backupHours !== undefined ? { backupHours: saving.apply.backupHours } : {}),
+        appliances: prev.appliances.map((r) => {
+          const p = patches.get(r.key);
+          return p ? { ...r, ...p, key: r.key, simultaneousUse: p.simultaneousUse ?? r.simultaneousUse } : r;
+        }),
+      };
+    });
   const inputKey = JSON.stringify(input);
 
   // Debounced live recalculation.
@@ -249,7 +275,7 @@ export function Calculator() {
         )}
 
         {result ? (
-          <DesignResults result={result} busy={phase === 'loading'} />
+          <DesignResults result={result} busy={phase === 'loading'} onApplySaving={applySaving} />
         ) : (
           <div className="card grid min-h-[320px] place-items-center p-8 text-center text-ink-400">
             {phase === 'loading' ? <Loader2 className="h-6 w-6 animate-spin" /> : <p>Add at least one appliance to see your system.</p>}

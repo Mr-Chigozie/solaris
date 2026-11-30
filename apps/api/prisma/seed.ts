@@ -20,6 +20,7 @@ async function main() {
       surgeFactor: a.surgeFactor,
       typicalHoursPerDay: a.typicalHoursPerDay,
       typicalNightFraction: a.typicalNightFraction,
+      dutyCycle: a.dutyCycle ?? 1,
       note: a.note ?? null,
     };
     await prisma.appliance.upsert({ where: { id: a.id }, create: { id: a.id, ...data }, update: data });

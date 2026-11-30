@@ -1,6 +1,6 @@
 'use client';
 
-import { BadgeCheck, Banknote, Clock, ExternalLink, FileText, LayoutGrid, MessageSquare, Package, Receipt, ShieldAlert, Store, Wrench } from 'lucide-react';
+import { BadgeCheck, Banknote, ClipboardList, Clock, ExternalLink, FileText, LayoutGrid, MessageSquare, Package, Receipt, ShieldAlert, Store, Tag, Wallet, Wrench } from 'lucide-react';
 import Link from 'next/link';
 import { useParams, usePathname } from 'next/navigation';
 import { useWorkspace, WorkspaceProvider } from '@/features/business/workspace-context';
@@ -26,8 +26,11 @@ function Shell({ children }: { children: React.ReactNode }) {
     ...(o.types.includes('VENDOR') || ws.counts.productsPublished + ws.counts.productsDraft > 0 ? [{ href: `${base}/products`, label: 'Products', icon: Package }] : []),
     ...(o.types.includes('INSTALLER') || ws.counts.servicesPublished + ws.counts.servicesDraft > 0 ? [{ href: `${base}/services`, label: 'Services', icon: Wrench }] : []),
     { href: `/messages?inbox=${o.id}`, label: 'Messages', icon: MessageSquare },
+    { href: `${base}/deals`, label: 'Deals', icon: Tag },
+    { href: `${base}/applications`, label: 'Applications', icon: ClipboardList },
     { href: `${base}/quotations`, label: 'Quotations', icon: FileText },
     { href: `${base}/orders`, label: 'Orders', icon: Receipt },
+    { href: `${base}/plans`, label: 'Plans', icon: Wallet },
     { href: `${base}/payouts`, label: 'Payouts', icon: Banknote },
   ];
   const active = (href: string) => (href === base ? pathname === base : pathname.startsWith(href));

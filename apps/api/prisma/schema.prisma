@@ -137,6 +137,8 @@ enum ConversationContext {
   QUOTATION
   ORDER
   PROJECT
+  DEAL
+  PLAN
 }
 
 enum QuotationStatus {
@@ -205,6 +207,7 @@ enum MessageKind {
   TEXT
   QUOTATION
   ORDER
+  PLAN
   SYSTEM
 }
 
@@ -260,6 +263,8 @@ model User {
   reviews          Review[]
   auditLogs        AuditLog[]
   settingRevisions SiteSettingRevision[]
+  dealApplications DealApplication[]
+  paymentPlans     PaymentPlan[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -337,15 +342,18 @@ model Organization {
   ratingAverage Decimal? @db.Decimal(3, 2)
   ratingCount   Int      @default(0)
 
-  memberships   OrganizationMember[]
-  products      Product[]
-  services      Service[]
-  conversations Conversation[]
-  quotations    Quotation[]          @relation("SellerQuotations")
-  orders        Order[]              @relation("SellerOrders")
-  projects      Project[]
-  reviews       Review[]
-  subscription  Subscription?
+  memberships      OrganizationMember[]
+  products         Product[]
+  services         Service[]
+  conversations    Conversation[]
+  quotations       Quotation[]          @relation("SellerQuotations")
+  orders           Order[]              @relation("SellerOrders")
+  projects         Project[]
+  reviews          Review[]
+  subscription     Subscription?
+  deals            Deal[]
+  dealApplications DealApplication[]
+  paymentPlans     PaymentPlan[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -400,6 +408,8 @@ model Appliance {
   surgeFactor          Decimal @default(1) @db.Decimal(4, 2)
   typicalHoursPerDay   Decimal @db.Decimal(5, 2)
   typicalNightFraction Decimal @db.Decimal(4, 3)
+  /// Share of "on" hours at rated power (thermostat cycling); 1 = always at rating
+  dutyCycle            Decimal @default(1) @db.Decimal(4, 3)
   note                 String?
   isActive             Boolean @default(true)
   sortOrder            Int     @default(0)
@@ -530,6 +540,7 @@ model Product {
   organization     Organization      @relation(fields: [organizationId], references: [id])
   designComponents DesignComponent[]
   orderItems       OrderItem[]
+  dealItems        DealItem[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -559,6 +570,7 @@ model Service {
 
   organization Organization @relation(fields: [organizationId], references: [id])
   orderItems   OrderItem[]
+  dealItems    DealItem[]
 
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
@@ -709,7 +721,9 @@ model OrderEvent {
 /// Funds are handled by a licensed provider; SOLARIS never holds card data.
 model Payment {
   id               String          @id @default(uuid()) @db.Uuid
-  orderId          String          @db.Uuid
+  /// Exactly one of orderId / planChargeId is set.
+  orderId          String?         @db.Uuid
+  planChargeId     String?         @db.Uuid
   provider         PaymentProvider
   providerRef      String          @unique
   amount           Decimal         @db.Decimal(14, 2)
@@ -724,12 +738,14 @@ model Payment {
   webhookData      Json?
   paidAt           DateTime?
 
-  order Order @relation(fields: [orderId], references: [id])
+  order      Order?      @relation(fields: [orderId], references: [id])
+  planCharge PlanCharge? @relation(fields: [planChargeId], references: [id])
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([orderId])
+  @@index([planChargeId])
   @@map("payments")
 }
 
@@ -954,4 +970,276 @@ model SiteSettingRevision {
   @@unique([key, version])
   @@index([key, createdAt])
   @@map("site_setting_revisions")
+}
+
+// ═════════════════════════════════════════════════════════════ deals & payment plans
+
+enum DealType {
+  DISCOUNT
+  BUNDLE
+  FREE_EXTRA
+  INSTALLMENT
+  PAYG
+  METERED
+  TRADE_IN
+  GROUP_BUY
+  WARRANTY
+  DIASPORA
+}
+
+enum DealStatus {
+  DRAFT
+  PENDING_REVIEW
+  ACTIVE
+  PAUSED
+  ENDED
+  REJECTED
+}
+
+/// A vendor/installer offer. `terms` is validated per type (see @solaris/validation).
+/// Financing and metered deals need admin approval and a licence attestation.
+model Deal {
+  id                  String     @id @default(uuid()) @db.Uuid
+  organizationId      String     @db.Uuid
+  type                DealType
+  status              DealStatus @default(DRAFT)
+  title               String
+  summary             String
+  description         String?
+  images              String[]
+  terms               Json
+  /// Precomputed headline figures for listing (deposit, per-period amount, savings, total cost).
+  highlights          Json?
+  headlinePrice       Decimal?   @db.Decimal(14, 2)
+  /// Empty = wherever the business serves.
+  states              String[]
+  startsAt            DateTime?
+  endsAt              DateTime?
+  maxRedemptions      Int?
+  redemptions         Int        @default(0)
+  isFeatured          Boolean    @default(false)
+  hiddenAt            DateTime?
+  licenceRef          String?
+  licenceAttestedAt   DateTime?
+  licenceAttestedById String?    @db.Uuid
+  reviewNote          String?
+  reviewedAt          DateTime?
+  reviewedById        String?    @db.Uuid
+
+  organization Organization      @relation(fields: [organizationId], references: [id])
+  items        DealItem[]
+  applications DealApplication[]
+  plans        PaymentPlan[]
+
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+  deletedAt DateTime?
+
+  @@index([status, type])
+  @@index([organizationId, status])
+  @@map("deals")
+}
+
+model DealItem {
+  id        String  @id @default(uuid()) @db.Uuid
+  dealId    String  @db.Uuid
+  productId String? @db.Uuid
+  serviceId String? @db.Uuid
+  quantity  Int     @default(1)
+  /// Listing details at the time the deal was saved.
+  snapshot  Json
+
+  deal    Deal     @relation(fields: [dealId], references: [id], onDelete: Cascade)
+  product Product? @relation(fields: [productId], references: [id])
+  service Service? @relation(fields: [serviceId], references: [id])
+
+  @@index([dealId])
+  @@map("deal_items")
+}
+
+enum ApplicationStatus {
+  SUBMITTED
+  APPROVED
+  DECLINED
+  WITHDRAWN
+}
+
+/// A customer application for a financing/metered deal, or a group-buy sign-up.
+model DealApplication {
+  id             String            @id @default(uuid()) @db.Uuid
+  dealId         String            @db.Uuid
+  customerId     String            @db.Uuid
+  organizationId String            @db.Uuid
+  conversationId String?           @db.Uuid
+  designId       String?           @db.Uuid
+  status         ApplicationStatus @default(SUBMITTED)
+  details        Json
+  decisionNote   String?
+  decidedAt      DateTime?
+  decidedById    String?           @db.Uuid
+
+  deal         Deal         @relation(fields: [dealId], references: [id])
+  customer     User         @relation(fields: [customerId], references: [id])
+  organization Organization @relation(fields: [organizationId], references: [id])
+  plan         PaymentPlan?
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([dealId, status])
+  @@index([organizationId, status])
+  @@index([customerId])
+  @@map("deal_applications")
+}
+
+enum PlanType {
+  INSTALLMENT
+  PAYG
+  METERED
+}
+
+enum PlanStatus {
+  OFFERED
+  AWAITING_DEPOSIT
+  ACTIVE
+  COMPLETED
+  DEFAULTED
+  CANCELLED
+}
+
+enum BillingPeriod {
+  DAILY
+  WEEKLY
+  MONTHLY
+}
+
+/// A financing / metering agreement. Terms are snapshotted on offer and frozen on acceptance.
+model PaymentPlan {
+  id             String     @id @default(uuid()) @db.Uuid
+  reference      String     @unique
+  type           PlanType
+  status         PlanStatus @default(OFFERED)
+  dealId         String     @db.Uuid
+  applicationId  String?    @unique @db.Uuid
+  customerId     String     @db.Uuid
+  organizationId String     @db.Uuid
+  conversationId String?    @db.Uuid
+  terms          Json
+
+  cashPrice     Decimal? @db.Decimal(14, 2)
+  depositAmount Decimal  @default(0) @db.Decimal(14, 2)
+  totalPayable  Decimal? @db.Decimal(14, 2)
+  amountPaid    Decimal  @default(0) @db.Decimal(14, 2)
+
+  // Instalments / PAYG
+  period       BillingPeriod?
+  periodAmount Decimal?       @db.Decimal(14, 2)
+  termPeriods  Int?
+  periodsPaid  Int            @default(0)
+  paidThrough  DateTime?
+
+  // Metered
+  tariffPerKwh         Decimal?  @db.Decimal(10, 2)
+  fixedMonthlyFee      Decimal?  @db.Decimal(14, 2)
+  minimumMonthlyCharge Decimal?  @db.Decimal(14, 2)
+  contractMonths       Int?
+  lastMeterKwh         Decimal?  @db.Decimal(14, 3)
+  lastMeterAt          DateTime?
+
+  // Card-on-file for automatic charges (explicit customer consent). Token encrypted at rest.
+  autoCharge       Boolean @default(false)
+  authorizationEnc String?
+  cardLast4        String?
+  cardBrand        String?
+  cardExpiry       String?
+
+  acceptedAt   DateTime?
+  acceptedIp   String?
+  termsHash    String?
+  activatedAt  DateTime?
+  completedAt  DateTime?
+  cancelledAt  DateTime?
+  cancelReason String?
+  defaultedAt  DateTime?
+
+  deal         Deal             @relation(fields: [dealId], references: [id])
+  application  DealApplication? @relation(fields: [applicationId], references: [id])
+  customer     User             @relation(fields: [customerId], references: [id])
+  organization Organization     @relation(fields: [organizationId], references: [id])
+  charges      PlanCharge[]
+  readings     MeterReading[]
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([customerId, status])
+  @@index([organizationId, status])
+  @@map("payment_plans")
+}
+
+enum PlanChargeKind {
+  DEPOSIT
+  INSTALLMENT
+  PAYG_TOPUP
+  METER_BILL
+  SUBSCRIPTION
+}
+
+enum PlanChargeStatus {
+  DUE
+  PAID
+  FAILED
+  CANCELLED
+  WAIVED
+}
+
+model PlanCharge {
+  id            String           @id @default(uuid()) @db.Uuid
+  planId        String           @db.Uuid
+  kind          PlanChargeKind
+  sequence      Int?
+  description   String
+  amount        Decimal          @db.Decimal(14, 2)
+  dueAt         DateTime
+  status        PlanChargeStatus @default(DUE)
+  /// PAYG: number of periods bought by this top-up.
+  periods       Int?
+  periodStart   DateTime?
+  periodEnd     DateTime?
+  kwh           Decimal?         @db.Decimal(14, 3)
+  paidAt        DateTime?
+  attempts      Int              @default(0)
+  lastAttemptAt DateTime?
+  lastError     String?
+  remindedAt    DateTime?
+
+  plan     PaymentPlan   @relation(fields: [planId], references: [id], onDelete: Cascade)
+  payments Payment[]
+  reading  MeterReading?
+
+  createdAt DateTime @default(now())
+
+  @@index([planId, status])
+  @@index([status, dueAt])
+  @@map("plan_charges")
+}
+
+model MeterReading {
+  id            String   @id @default(uuid()) @db.Uuid
+  planId        String   @db.Uuid
+  readingKwh    Decimal  @db.Decimal(14, 3)
+  readingAt     DateTime
+  consumedKwh   Decimal  @db.Decimal(14, 3)
+  submittedById String   @db.Uuid
+  note          String?
+  photoUrl      String?
+  chargeId      String?  @unique @db.Uuid
+
+  plan   PaymentPlan @relation(fields: [planId], references: [id], onDelete: Cascade)
+  charge PlanCharge? @relation(fields: [chargeId], references: [id])
+
+  createdAt DateTime @default(now())
+
+  @@index([planId, readingAt])
+  @@map("meter_readings")
 }

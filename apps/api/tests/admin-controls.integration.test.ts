@@ -181,6 +181,11 @@ describe.skipIf(!dbAvailable || !adminEmail)('admin control panel (database)', (
     await request(app).patch(`/api/v1/admin/appliances/${applianceId}`).set(auth(adminToken)).send({ isActive: false }).expect(200);
     pub = await request(app).get('/api/v1/catalog/appliances').expect(200);
     expect(pub.body.data.map((a: { id: string }) => a.id)).not.toContain(applianceId);
+
+    // A partial update must not reset fields it does not mention (Zod 4 applies defaults inside .partial()).
+    const upd = await request(app).patch(`/api/v1/admin/appliances/${applianceId}`).set(auth(adminToken)).send({ defaultWatts: 1200, dutyCycle: 0.5 }).expect(200);
+    expect(upd.body.data.isActive).toBe(false);
+    expect(upd.body.data.dutyCycle).toBe(0.5);
   });
 
   it('curators can feature and hide businesses; the platform business cannot be suspended', async () => {

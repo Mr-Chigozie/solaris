@@ -34,6 +34,7 @@ catalogRouter.get('/catalog/appliances', async (_req, res) => {
         surgeFactor: Number(a.surgeFactor),
         typicalHoursPerDay: Number(a.typicalHoursPerDay),
         typicalNightFraction: Number(a.typicalNightFraction),
+        dutyCycle: Number(a.dutyCycle),
         ...(a.note ? { note: a.note } : {}),
       }));
       return ok(res, items, 200, { count: items.length, source: 'database' });

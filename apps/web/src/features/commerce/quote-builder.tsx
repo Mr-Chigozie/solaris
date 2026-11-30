@@ -1,6 +1,7 @@
 'use client';
 
 import { FileText, Loader2, Package, Plus, Trash2, Wrench, X } from 'lucide-react';
+import { Portal } from '@/components/ui/portal';
 import { useEffect, useMemo, useState } from 'react';
 import type { ProductCardData, ServiceData } from '@/features/marketplace/types';
 import { api, ApiError } from '@/lib/api';
@@ -87,7 +88,8 @@ export function QuoteBuilder({ organizationId, conversationId, quotationId, init
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && onClose()}>
+    <Portal>
+<div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 backdrop-blur-sm sm:items-center sm:p-4" onClick={() => !busy && onClose()}>
       <div role="dialog" aria-modal="true" aria-label="Quotation builder" className="card flex max-h-[94dvh] w-full max-w-3xl flex-col rounded-b-none p-0 sm:rounded-[var(--brand-radius)]" onClick={(e) => e.stopPropagation()}>
         <header className="flex items-center justify-between border-b border-white/[0.06] p-5">
           <h2 className="flex items-center gap-2 text-lg font-bold text-white"><FileText className="h-5 w-5 text-sun-400" /> {quotationId ? 'Revise quotation' : 'New quotation'}</h2>
@@ -174,6 +176,7 @@ export function QuoteBuilder({ organizationId, conversationId, quotationId, init
         </footer>
       </div>
     </div>
+</Portal>
   );
 }
 

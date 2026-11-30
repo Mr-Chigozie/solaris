@@ -97,6 +97,7 @@ Integrations: Paystack/Flutterwave · email/SMS · maps · inverter APIs / MQTT 
 |---|---|
 | **Foundation v1** ✅ | Monorepo, solar engine, open calculator, auth (Argon2id, rotating refresh tokens, reuse detection), multi-tenant businesses + staff permissions, verification workflow, saved designs, admin, full commerce/operations schema |
 | **R2 Commerce** | ✅ Storefronts, listings with photos and stock, marketplace search, installer directory, messaging (incl. sharing a design), quotations with immutable revisions and VAT, orders from accepted quotes, Paystack split payments with seller payouts, fulfilment tracking. ⏳ Reviews, business staff invitations, refunds/disputes tooling |
+| **R2.5 Deals & financing** | ✅ All deal types, admin review of regulated offers, PAYG / instalment / metered plans with SOLARIS-collected recurring payments, reminders, auto-charge, defaults |
 | **R3 Operations & Intelligence** | Projects & milestones, installation registry (serials, warranties), manual + device energy readings, maintenance schedules, alerts, first inverter integrations |
 | **R4 Expansion** | Mobile apps, financing / PAYG partners, public engine API, AI recommendations, other African markets |
 
@@ -118,7 +119,38 @@ Integrations: Paystack/Flutterwave · email/SMS · maps · inverter APIs / MQTT 
 - **Unpaid orders** lapse after a configurable window (default 72 h). Stock is not reserved before payment.
 - **Local development** uses a mock provider (`PAYMENTS_PROVIDER=mock`) with a simulated checkout page. The API refuses the mock in production. To use Paystack, set `PAYMENTS_PROVIDER=paystack` and `PAYSTACK_SECRET_KEY=sk_test_…`, and point Paystack's webhook at `<API origin>/api/v1/payments/paystack/webhook`.
 
-## 9. Admin control panel
+## 9. Deals, offers & payment plans
+
+**Deal types:** discount, bundle / complete kit, free extra, instalments, pay-as-you-go (PAYG), metered / energy-as-a-service, trade-in, group buy, warranty / service plan, and diaspora offer. Each type has its own validated `terms` schema (`@solaris/validation/deals`). Headline figures are precomputed when a deal is saved.
+
+**Simple deals** (discount, bundle, free extra, trade-in, warranty, diaspora) go live as soon as they're published by a verified business. The customer messages the seller from the deal, and the purchase runs through the normal quote → order → Paystack flow. A bundle conversation pre-fills the quote: items at list price, plus a discount or a "package services" line so the quote totals the advertised package price.
+
+**Regulated deals** (instalments, PAYG, metered) need a licence reference, a signed attestation and a connected payout account. They then wait for admin review (`PENDING_REVIEW` → approved by a marketplace curator). Editing their terms sends them back for review. The `financing` feature toggle hides all of them platform-wide.
+
+**Consumer protection:** every financing deal and plan shows the total payable against the cash price, the cost of financing and the markup percentage. These are computed by one shared function on the server and in the browser. PAYG deals must state whether the system can be locked remotely.
+
+**Plan lifecycle:**
+1. The customer applies for a deal.
+2. The vendor approves, which creates a `PaymentPlan` in `OFFERED` status with a terms snapshot and a canonical hash of those terms.
+3. The customer accepts, explicitly acknowledging the terms and optionally consenting to card-on-file. The plan moves to `AWAITING_DEPOSIT`.
+4. The deposit (or setup fee) is paid and the plan becomes `ACTIVE`, with its schedule built.
+5. The plan ends as `COMPLETED`, or `DEFAULTED` (more than 30 days overdue, reversed when paid), or `CANCELLED`.
+
+**How each plan type bills:**
+- **Instalments:** N monthly charges.
+- **PAYG:** customer-driven top-ups of whole periods. Each top-up extends `paidThrough`, and the customer owns the system once `periodsPaid` reaches `termPeriods`. Vendors read `/organizations/:orgId/plans/:id/status` (credit active, owned) to lock or unlock devices.
+- **Metered:** per-kWh plans bill from meter readings submitted by the vendor. The first reading is the baseline, and each bill is `max(minimum, kWh × tariff) + service fee`. Fixed-monthly plans schedule monthly subscription charges.
+
+**Collection:** every plan charge goes through Paystack, split to the vendor's subaccount with the commission rate frozen in the plan terms. Customers can pay any due charge through checkout (any payment channel). With consent, the card from the deposit payment is stored as an **AES-256-GCM-encrypted** Paystack authorization. It's never returned by the API, and turning auto-pay off deletes it.
+
+**Billing cycle:** `runBillingCycle` runs every 15 minutes inside the API, or in a separate worker with `BILLING_SCHEDULER=off`. A Postgres advisory lock makes it safe across instances. Each cycle:
+- posts reminders in the chat 3 days before a charge is due
+- auto-charges due instalment, subscription and meter bills on consenting plans, at most 3 attempts and at most daily
+- flags plans with a charge more than 30 days overdue
+
+Settlement is idempotent and shared with orders (`payments/settlement.ts`).
+
+## 10. Admin control panel
 
 Admin users (`roles` includes `ADMIN`) get scoped **admin roles**. `SUPER_ADMIN` implies every other role.
 
@@ -141,6 +173,6 @@ Admin users (`roles` includes `ADMIN`) get scoped **admin roles**. `SUPER_ADMIN`
 - Reference prices are a server-side baseline for the engine (`referencePrices`), separate from user overrides. They are never exposed publicly.
 - Page layout and icons are fixed in code, and editors change wording only. That keeps the premium design consistent no matter who edits content.
 
-## 10. Security baseline
+## 11. Security baseline
 
 Argon2id (OWASP params) · short-lived JWT + rotating refresh tokens with theft detection and a 10 s multi-tab grace window · roles re-read from the DB for privileged routes · Zod validation on every input · rate limits (global, auth, calculator) · 100 kB body limit · Helmet headers · CORS allow-list · audit log for security, admin and financial actions · Nigeria Data Protection Act 2023 consent captured at registration.
