@@ -9,6 +9,7 @@ import { api, ApiError } from '@/lib/api';
 import { cn } from '@/lib/format';
 import { ApplianceEditor } from './appliance-editor';
 import { DesignResults } from './design-results';
+import { Term } from './glossary';
 import { DEFAULT_STATE, isRowValid, loadState, saveState, toSizingInput, type CalculatorState } from './model';
 
 type Phase = 'idle' | 'loading' | 'ready' | 'error';
@@ -150,7 +151,7 @@ export function Calculator() {
           </div>
 
           <div className="mt-5">
-            <span className="label">Grid connection</span>
+            <span className="label">Grid connection <Term k="gridConnection" /></span>
             <Segmented
               value={s.gridAvailable ? 'grid' : 'off'}
               onChange={(v) => set('gridAvailable', v === 'grid')}
@@ -164,14 +165,14 @@ export function Calculator() {
           <div className="mt-5 grid gap-5 sm:grid-cols-2">
             <div>
               <div className="flex items-baseline justify-between">
-                <label className="label" htmlFor="backup">Backup hours needed</label>
+                <label className="label" htmlFor="backup">Backup hours needed <Term k="backupHours" /></label>
                 <span className="text-sm font-bold text-sun-300">{s.backupHours} h</span>
               </div>
               <input id="backup" type="range" min={0} max={24} step={1} value={s.backupHours} onChange={(e) => set('backupHours', Number(e.target.value))} className="w-full accent-sun-400" />
               <p className="mt-1 text-xs text-ink-400">{s.gridAvailable ? 'Typical outage length to ride through.' : 'Night-time energy is always covered off-grid.'}</p>
             </div>
             <div>
-              <label className="label" htmlFor="autonomy">Days of autonomy</label>
+              <label className="label" htmlFor="autonomy">Days of autonomy <Term k="autonomyDays" /></label>
               <select id="autonomy" className="field" value={s.autonomyDays} onChange={(e) => set('autonomyDays', Number(e.target.value))}>
                 {[1, 1.5, 2, 3].map((d) => (
                   <option key={d} value={d}>{d} day{d === 1 ? '' : 's'}</option>
@@ -181,7 +182,7 @@ export function Calculator() {
           </div>
 
           <div className="mt-5">
-            <span className="label">Battery type</span>
+            <span className="label">Battery type <Term k="batteryType" /></span>
             <Segmented<BatteryChemistry>
               value={s.batteryChemistry}
               onChange={(v) => set('batteryChemistry', v)}
@@ -207,7 +208,7 @@ export function Calculator() {
           {showAdvanced && (
             <div className="grid gap-4 border-t border-white/[0.06] p-5 sm:grid-cols-2 sm:px-6">
               <div className="sm:col-span-2">
-                <span className="label">Size the array for</span>
+                <span className="label">Size the array for <Term k="designBasis" /></span>
                 <Segmented
                   value={s.advanced.solarDesignBasis}
                   onChange={(v) => set('advanced', { ...s.advanced, solarDesignBasis: v })}
@@ -218,7 +219,7 @@ export function Calculator() {
                 />
               </div>
               <div>
-                <label className="label" htmlFor="psh">Peak sun hours override</label>
+                <label className="label" htmlFor="psh">Peak sun hours override <Term k="peakSunHours" /></label>
                 <input
                   id="psh"
                   type="number"
@@ -235,14 +236,14 @@ export function Calculator() {
                 />
               </div>
               <div>
-                <label className="label" htmlFor="panel">Panel size</label>
+                <label className="label" htmlFor="panel">Panel size <Term k="panelSize" /></label>
                 <select id="panel" className="field" value={s.advanced.panelWatts} onChange={(e) => set('advanced', { ...s.advanced, panelWatts: Number(e.target.value) })}>
                   {[300, 400, 450, 550, 600, 650].map((w) => <option key={w} value={w}>{w} W</option>)}
                 </select>
               </div>
               <div className="sm:col-span-2">
                 <div className="flex items-baseline justify-between">
-                  <label className="label" htmlFor="derate">System losses (heat, dust, wiring)</label>
+                  <label className="label" htmlFor="derate">System losses (heat, dust, wiring) <Term k="losses" /></label>
                   <span className="text-sm font-bold text-ink-100">{Math.round((1 - s.advanced.solarDerating) * 100)}%</span>
                 </div>
                 <input id="derate" type="range" min={0.6} max={0.95} step={0.01} value={s.advanced.solarDerating} onChange={(e) => set('advanced', { ...s.advanced, solarDerating: Number(e.target.value) })} className="w-full accent-volt-400" />

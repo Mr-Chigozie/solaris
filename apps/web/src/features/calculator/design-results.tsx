@@ -6,6 +6,7 @@ import { useState } from 'react';
 import { RingGauge } from '@/components/ui/ring-gauge';
 import { SegmentedBar, SplitBar } from '@/components/ui/segmented-bar';
 import { cn, formatNaira, formatNairaCompact, formatNumber } from '@/lib/format';
+import { Term } from './glossary';
 
 const CHEMISTRY_LABEL = { LIFEPO4: 'LiFePO4 lithium', LEAD_ACID_AGM: 'AGM / gel', LEAD_ACID_TUBULAR: 'Tubular lead-acid' } as const;
 
@@ -30,7 +31,7 @@ export function DesignResults({ result, busy = false, onApplySaving }: { result:
       {/* Headline metrics */}
       <div className="grid gap-4 sm:grid-cols-2">
         <div className="card p-5">
-          <Label icon={<Sun className="h-4 w-4 text-sun-400" />}>Daily energy use</Label>
+          <Label icon={<Sun className="h-4 w-4 text-sun-400" />}>Daily energy use <Term k="dailyEnergy" /></Label>
           <Metric value={formatNumber(energy.dailyKwh, 2)} unit="kWh" />
           <SplitBar
             className="mt-4"
@@ -46,15 +47,15 @@ export function DesignResults({ result, busy = false, onApplySaving }: { result:
         </div>
 
         <div className="card p-5">
-          <Label icon={<Zap className="h-4 w-4 text-volt-400" />}>Peak demand</Label>
+          <Label icon={<Zap className="h-4 w-4 text-volt-400" />}>Peak demand <Term k="peakDemand" /></Label>
           <Metric value={formatNumber(energy.peakLoadW / 1000, 2)} unit="kW" />
           <dl className="mt-4 grid grid-cols-2 gap-3 text-xs">
             <div className="rounded-xl bg-white/[0.04] p-2.5">
-              <dt className="text-ink-400">Starting surge</dt>
+              <dt className="flex items-center gap-1 text-ink-400">Starting surge <Term k="startingSurge" /></dt>
               <dd className="mt-0.5 text-sm font-semibold text-white">{formatNumber(energy.peakSurgeW / 1000, 2)} kW</dd>
             </div>
             <div className="rounded-xl bg-white/[0.04] p-2.5">
-              <dt className="text-ink-400">24-h average</dt>
+              <dt className="flex items-center gap-1 text-ink-400">24-h average <Term k="averageLoad" /></dt>
               <dd className="mt-0.5 text-sm font-semibold text-white">{formatNumber(energy.averageLoadW, 0)} W</dd>
             </div>
           </dl>
@@ -72,18 +73,20 @@ export function DesignResults({ result, busy = false, onApplySaving }: { result:
           <RingGauge value={inverterLoad} tone="sun" label={`Inverter ${inverter.recommendedKva} kVA`} className="mx-auto">
             <div>
               <div className="text-3xl font-extrabold text-white">{inverter.recommendedKva}</div>
-              <div className="text-xs font-semibold text-ink-400">kVA inverter</div>
+              <div className="flex items-center justify-center gap-1 text-xs font-semibold text-ink-400">kVA inverter <Term k="inverterKva" /></div>
             </div>
           </RingGauge>
 
           <div className="grid gap-3">
             <SystemRow
               icon={<SunMedium className="h-5 w-5 text-sun-400" />}
+              tip={<Term k="peakSunHours" />}
               title={`${solar.panelCount} × ${solar.panelWatts} W panels`}
               detail={`${formatNumber(solar.installedArrayKw, 2)} kWp array · ${solar.peakSunHoursUsed} peak sun hours (${solar.designBasis === 'WORST_MONTH' ? 'worst month' : 'annual average'})`}
             />
             <SystemRow
               icon={<BatteryFull className="h-5 w-5 text-volt-400" />}
+              tip={battery.configuration ? <Term k="usableKwh" /> : undefined}
               title={
                 battery.configuration
                   ? `${formatNumber(battery.configuration.installedNominalKwh, 2)} kWh ${CHEMISTRY_LABEL[battery.chemistry]}`
@@ -106,7 +109,7 @@ export function DesignResults({ result, busy = false, onApplySaving }: { result:
         {battery.configuration && (
           <div className="mt-6">
             <div className="mb-2 flex justify-between text-xs text-ink-400">
-              <span>Storage required vs installed</span>
+              <span className="flex items-center gap-1">Storage required vs installed <Term k="storage" /></span>
               <span className="font-semibold text-volt-300">{formatNumber(battery.requiredNominalKwh, 1)} / {formatNumber(battery.configuration.installedNominalKwh, 1)} kWh</span>
             </div>
             <SegmentedBar value={storageCoverage} label="Battery storage required versus installed" />
@@ -115,11 +118,11 @@ export function DesignResults({ result, busy = false, onApplySaving }: { result:
 
         <div className="mt-6 grid grid-cols-2 gap-3 text-xs">
           <div className="rounded-xl bg-white/[0.04] p-3">
-            <div className="text-ink-400">Expected generation (avg.)</div>
+            <div className="flex items-center gap-1 text-ink-400">Expected generation (avg.) <Term k="generation" /></div>
             <div className="mt-1 text-base font-bold text-white">{formatNumber(solar.expectedDailyGenerationKwh.annualAverage, 1)} kWh/day</div>
           </div>
           <div className="rounded-xl bg-white/[0.04] p-3">
-            <div className="text-ink-400">Worst month coverage</div>
+            <div className="flex items-center gap-1 text-ink-400">Worst month coverage <Term k="worstMonth" /></div>
             <div className={cn('mt-1 text-base font-bold', solar.worstMonthCoverage < 0.9 ? 'text-sun-300' : 'text-volt-300')}>
               {Math.round(solar.worstMonthCoverage * 100)}%
             </div>
@@ -131,7 +134,7 @@ export function DesignResults({ result, busy = false, onApplySaving }: { result:
       <div className="card p-5 sm:p-6">
         <div className="flex flex-wrap items-end justify-between gap-2">
           <div>
-            <h3 className="text-base font-bold text-white">Estimated cost</h3>
+            <h3 className="flex items-center gap-1.5 text-base font-bold text-white">Estimated cost <Term k="estimatedCost" /></h3>
             <p className="mt-0.5 text-xs text-ink-400">Reference prices reviewed {cost.pricesReviewed} · actual quotes vary</p>
           </div>
           <div className="text-right">
@@ -238,12 +241,12 @@ function Metric({ value, unit }: { value: string; unit: string }) {
   );
 }
 
-function SystemRow({ icon, title, detail }: { icon: React.ReactNode; title: string; detail: string }) {
+function SystemRow({ icon, title, detail, tip }: { icon: React.ReactNode; title: string; detail: string; tip?: React.ReactNode }) {
   return (
     <div className="flex gap-3 rounded-2xl border border-white/[0.06] bg-ink-900/50 p-3.5">
       <span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white/[0.05]">{icon}</span>
       <div className="min-w-0">
-        <div className="text-sm font-bold text-white">{title}</div>
+        <div className="flex items-center gap-1.5 text-sm font-bold text-white">{title}{tip}</div>
         <div className="mt-0.5 text-xs leading-relaxed text-ink-400">{detail}</div>
       </div>
     </div>

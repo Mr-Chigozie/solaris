@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, BatteryCharging, CheckCircle2, CreditCard, Ga
 import Link from 'next/link';
 import { useParams, useRouter, useSearchParams } from 'next/navigation';
 import { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import { FinanceTerm } from '@/features/deals/finance-glossary';
 import { PLAN_STATUS_STYLE, type PlanCharge, type PlanDetail } from '@/features/deals/types';
 import { OrgAvatar } from '@/features/marketplace/cards';
 import { api, ApiError } from '@/lib/api';
@@ -181,7 +182,7 @@ function PlanView() {
 
             {isCustomer && p.type !== 'PAYG' && p.status !== 'COMPLETED' && (
               <section className="card p-5 text-sm">
-                <h3 className="flex items-center gap-2 font-bold text-white"><CreditCard className="h-4 w-4" /> Automatic payments</h3>
+                <h3 className="flex items-center gap-2 font-bold text-white"><CreditCard className="h-4 w-4" /> Automatic payments <FinanceTerm label="Automatic payments" /></h3>
                 {p.autoCharge && p.hasSavedCard ? (
                   <p className="mt-2 text-ink-300">On — {p.cardBrand ?? 'card'} ending {p.cardLast4} is charged on each due date. We remind you {3} days before.</p>
                 ) : p.autoCharge ? (
@@ -251,7 +252,7 @@ function OfferReview({ p, onAccepted }: { p: PlanDetail; onAccepted: () => void 
           <Box label="Total payable" value={formatNaira(d.totalPayable)} strong />
         </div>
       )}
-      {d && <p className="mt-3 text-sm text-ink-300">Cash price {formatNaira(d.cashPrice)} — paying over time costs <strong className="text-white">{formatNaira(d.costOfFinancing)} more ({d.markupPercent}%)</strong>.</p>}
+      {d && <p className="mt-3 text-sm text-ink-300">Cash price <FinanceTerm label="Cash price" /> {formatNaira(d.cashPrice)}. Paying over time costs <strong className="text-white">{formatNaira(d.costOfFinancing)} more ({d.markupPercent}%)</strong> <FinanceTerm label="Cost of financing" /></p>}
       {t.type === 'METERED' && (
         <ul className="mt-4 space-y-1.5 text-sm text-ink-300">
           <li>• {t.pricingModel === 'PER_KWH' ? `${formatNaira(t.tariffPerKwh ?? 0)} per kWh used, billed after each meter reading` : `${formatNaira(t.fixedMonthlyFee ?? 0)} every month`}</li>
@@ -296,11 +297,11 @@ function PaygPanel({ p, busy, onTopUp }: { p: PlanDetail; busy: string | null; o
         <span className={cn('grid h-14 w-14 place-items-center rounded-2xl', active ? 'bg-volt-500/15 text-volt-300' : 'bg-red-500/15 text-red-300')}><BatteryCharging className="h-7 w-7" /></span>
         <div className="flex-1">
           <p className={cn('text-lg font-bold', active ? 'text-volt-200' : 'text-red-200')}>{p.status === 'COMPLETED' ? 'Paid off — you own it' : active ? 'Credit active' : 'Out of credit'}</p>
-          {p.paidThrough && p.status !== 'COMPLETED' && <p className="text-sm text-ink-400">Paid through {new Date(p.paidThrough).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
+          {p.paidThrough && p.status !== 'COMPLETED' && <p className="flex flex-wrap items-center gap-1 text-sm text-ink-400">Paid through <FinanceTerm label="Paid through" /> {new Date(p.paidThrough).toLocaleString('en-NG', { dateStyle: 'medium', timeStyle: 'short' })}</p>}
         </div>
       </div>
       <div className="mt-5">
-        <div className="flex justify-between text-xs text-ink-400"><span>Ownership progress</span><span>{p.periodsPaid} / {p.termPeriods} {unit}s</span></div>
+        <div className="flex justify-between text-xs text-ink-400"><span className="flex items-center gap-1">Ownership progress <FinanceTerm label="Ownership progress" /></span><span>{p.periodsPaid} / {p.termPeriods} {unit}s</span></div>
         <div className="mt-2 h-2.5 overflow-hidden rounded-full bg-white/[0.07]"><div className="h-full rounded-full bg-gradient-to-r from-sun-400 to-volt-400" style={{ width: `${Math.round((p.health.ownershipProgress ?? 0) * 100)}%` }} /></div>
       </div>
       {p.side === 'customer' && p.status === 'ACTIVE' && remaining > 0 && (
@@ -372,12 +373,12 @@ function MeteredPanel({ p, busy, onReading }: { p: PlanDetail; busy: string | nu
 function Box({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="rounded-xl bg-white/[0.04] p-3">
-      <p className="text-xs text-ink-400">{label}</p>
+      <p className="flex items-center gap-1.5 text-xs text-ink-400">{label} <FinanceTerm label={label} /></p>
       <p className={cn('mt-0.5 font-bold', strong ? 'text-lg text-sun-300' : 'text-white')}>{value}</p>
     </div>
   );
 }
 
 function Row({ label, value }: { label: string; value: string }) {
-  return <div className="flex justify-between gap-3"><span className="text-ink-400">{label}</span><span className="text-right font-semibold text-white">{value}</span></div>;
+  return <div className="flex justify-between gap-3"><span className="flex items-center gap-1.5 text-ink-400">{label} <FinanceTerm label={label} /></span><span className="text-right font-semibold text-white">{value}</span></div>;
 }

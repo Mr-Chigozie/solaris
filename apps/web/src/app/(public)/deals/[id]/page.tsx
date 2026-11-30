@@ -4,6 +4,7 @@ import type { Metadata } from 'next';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { DealActions } from '@/features/deals/deal-actions';
+import { FinanceTerm } from '@/features/deals/finance-glossary';
 import { DEAL_ICON, DEAL_TONE, DealTypeBadge } from '@/features/deals/deal-card';
 import type { DealDetail, Financing } from '@/features/deals/types';
 import { OrgAvatar, VerifiedBadge } from '@/features/marketplace/cards';
@@ -52,7 +53,7 @@ export default async function DealPage({ params }: Params) {
             <dl className="mt-3 divide-y divide-white/[0.06] text-sm">
               {termRows(d.terms).map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 py-2.5">
-                  <dt className="text-ink-400">{k}</dt>
+                  <dt className="flex items-center gap-1.5 text-ink-400">{k} <FinanceTerm label={k} /></dt>
                   <dd className="text-right font-medium text-ink-100">{v}</dd>
                 </div>
               ))}
@@ -133,7 +134,7 @@ function Disclosure({ f, terms }: { f: Financing; terms: DealTerms }) {
         <Stat label="Total payable" value={formatNaira(f.totalPayable)} strong />
       </div>
       <p className="mt-4 text-sm text-ink-300">
-        Cash price {formatNaira(f.cashPrice)}. Paying over time costs <strong className="text-white">{formatNaira(f.costOfFinancing)}</strong> more ({f.markupPercent}%).
+        Cash price <FinanceTerm label="Cash price" /> {formatNaira(f.cashPrice)}. Paying over time costs <strong className="text-white">{formatNaira(f.costOfFinancing)}</strong> more ({f.markupPercent}%) <FinanceTerm label="Cost of financing" />
       </p>
       {terms.type === 'PAYG' && (
         <ul className="mt-3 space-y-1.5 text-sm text-ink-300">
@@ -149,7 +150,7 @@ function Disclosure({ f, terms }: { f: Financing; terms: DealTerms }) {
 function Stat({ label, value, strong }: { label: string; value: string; strong?: boolean }) {
   return (
     <div className="rounded-xl bg-ink-950/40 p-3">
-      <p className="text-xs text-ink-400">{label}</p>
+      <p className="flex items-center gap-1.5 text-xs text-ink-400">{label} <FinanceTerm label={label} /></p>
       <p className={cn('mt-0.5 font-bold', strong ? 'text-lg text-sun-300' : 'text-white')}>{value}</p>
     </div>
   );

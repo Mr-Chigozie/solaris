@@ -4,6 +4,7 @@ import type { CatalogAppliance } from '@solaris/solar-engine';
 import { BatteryCharging, Moon, Plus, Search, Sun, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { cn, formatNumber } from '@/lib/format';
+import { Term } from './glossary';
 import { CATEGORY_LABELS, isRowValid, newKey, rowDailyKwh, rowFromCatalog, type ApplianceRow } from './model';
 
 interface Props {
@@ -101,10 +102,10 @@ export function ApplianceEditor({ rows, catalog, onChange }: Props) {
       <div className="mt-6 hidden grid-cols-[minmax(0,1fr)_52px_68px_60px_60px_38px_48px_32px] gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-ink-400 md:grid">
         <span>Appliance</span>
         <span>Qty</span>
-        <span>Watts</span>
-        <span>Hrs/day</span>
-        <span className="flex items-center gap-1"><Moon className="h-3 w-3" /> Night</span>
-        <span title="On battery backup?" className="flex justify-center"><BatteryCharging className="h-3.5 w-3.5" /></span>
+        <span className="flex items-center gap-1">Watts <Term k="watts" /></span>
+        <span className="flex items-center gap-1">Hrs <Term k="hoursPerDay" /></span>
+        <span className="flex items-center gap-1"><Moon className="h-3 w-3" /> <Term k="nightHours" /></span>
+        <span className="flex items-center justify-center gap-0.5"><BatteryCharging className="h-3.5 w-3.5" /><Term k="onBattery" /></span>
         <span className="text-right">kWh</span>
         <span />
       </div>
